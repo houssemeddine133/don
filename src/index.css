@@ -1,0 +1,62 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Fraunces', 'IBM Plex Sans Arabic', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+    --background: #F7F4EE;
+    --foreground: #1C1917;
+    --surface: #FFFFFF;
+    --surface-muted: #EDE8DF;
+    --border-hairline: #E2DDD3;
+    --primary: #065F46;
+    --primary-hover: #047857;
+    --primary-foreground: #FFFFFF;
+    --muted-foreground: #57534E;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--background);
+    color: var(--foreground);
+    scroll-behavior: smooth;
+  }
+
+  html.dark {
+    --background: #0E1512;
+    --foreground: #F5F2EB;
+    --surface: #151F1B;
+    --surface-muted: #1D2B25;
+    --border-hairline: #273831;
+    --muted-foreground: #B8C2BD;
+  }
+
+  html[dir='rtl'] {
+    font-family: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, sans-serif;
+  }
+
+  h1, h2, .font-display {
+    font-family: var(--font-display);
+  }
+
+  html[dir='rtl'] h1,
+  html[dir='rtl'] h2,
+  html[dir='rtl'] .font-display {
+    font-family: 'IBM Plex Sans Arabic', Georgia, serif;
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
