@@ -18,7 +18,7 @@ import type { DonationPledgeRecord, NotificationRecord } from '../types/database
 
 export function DonorDashboardPage() {
   const { t, locale } = useI18n();
-  const { user, token, logout, startPreviewSession } = useAuth();
+  const { user, token, logout, startPreviewSession, isSessionRestoring } = useAuth();
   const [pledges, setPledges] = useState<DonationPledgeRecord[]>([]);
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
   const [totalPledgedDzd, setTotalPledgedDzd] = useState(0);
@@ -79,7 +79,7 @@ export function DonorDashboardPage() {
         </div>
       </div>
 
-      {!user && (
+      {!isSessionRestoring && !user && (
         <div className="mt-6 rounded-xl border border-[#E2DDD3] bg-[#EDE8DF]/70 p-4 text-sm text-[#1C1917] dark:border-stone-800 dark:bg-stone-900 dark:text-stone-200">
           {t('dashboards.authRequired')}{' '}
           <Link to="/login" className="font-semibold text-[#065F46] underline dark:text-emerald-400">

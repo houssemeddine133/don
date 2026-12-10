@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { AlertCircle } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader } from '../components/ui/card';
 import { Input } from '../components/ui/input';
@@ -29,11 +30,16 @@ export function RegisterPage() {
   const [preferredLocale, setPreferredLocale] = useState<Locale>(locale);
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
 
+  const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [authError, setAuthError] = useState<string | null>(null);
 
+  const busy = isLoading || submitting;
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
+
     const input = {
       fullName,
       email,
@@ -53,19 +59,24 @@ export function RegisterPage() {
 
     setErrors({});
     setAuthError(null);
+    setSubmitting(true);
 
-    const res = await register(input);
-    if (!res.ok || !res.user) {
-      setAuthError(res.error || 'Registration failed.');
-      return;
-    }
+    try {
+      const res = await register(input);
+      if (!res.ok || !res.user) {
+        setAuthError(res.error || 'Registration failed.');
+        return;
+      }
 
-    if (res.user.role === 'organizer') {
-      navigate('/dashboard/organizer');
-    } else if (res.user.role === 'beneficiary') {
-      navigate('/dashboard/beneficiary');
-    } else {
-      navigate('/dashboard/donor');
+      if (res.user.role === 'organizer') {
+        navigate('/dashboard/organizer');
+      } else if (res.user.role === 'beneficiary') {
+        navigate('/dashboard/beneficiary');
+      } else {
+        navigate('/dashboard/donor');
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -222,11 +233,18 @@ export function RegisterPage() {
             )}
 
             {authError && (
-              <p className="text-sm font-medium text-[#991B1B] dark:text-red-400">{authError}</p>
+              <div
+                role="alert"
+                data-testid="register-error-alert"
+                className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-medium text-[#991B1B] dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span dir="auto">{authError}</span>
+              </div>
             )}
 
-            <Button type="submit" size="lg" className="w-full" disabled={isLoading}>
-              {t('auth.registerBtn')}
+            <Button type="submit" size="lg" className="w-full" disabled={busy}>
+              {busy ? t('auth.registeringBtn') : t('auth.registerBtn')}
             </Button>
 
             <p className="pt-2 text-center text-sm text-[#57534E] dark:text-stone-400">

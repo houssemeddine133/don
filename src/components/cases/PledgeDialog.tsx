@@ -17,6 +17,7 @@ import { SimulatedCibCheckout } from './SimulatedCibCheckout';
 import { useI18n } from '../../i18n/I18nContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { DEMO_PAYMENT_NOTICE, FICTIONAL_CIB_TEST_PROFILES } from '../../lib/demo-cib';
+import { isStaffRole } from '../../lib/admin-rbac';
 import { formatDzd } from '../../lib/utils';
 import type {
   DonationPledgeRecord,
@@ -123,7 +124,7 @@ export function PledgeDialog({ selectedCase, onClose, onPledgeSuccess }: PledgeD
   };
 
   const canDonate =
-    user && (user.role === 'donor' || user.role === 'organizer' || user.role === 'admin');
+    user && (user.role === 'donor' || user.role === 'organizer' || isStaffRole(user.role));
 
   return (
     <Dialog open={Boolean(selectedCase)} onOpenChange={(open) => !open && handleClose()}>

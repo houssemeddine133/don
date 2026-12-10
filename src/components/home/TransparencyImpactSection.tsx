@@ -29,6 +29,7 @@ const EMERALD_PALETTE: Record<CaseCategory, string> = {
   poor_families: '#059669',
   food_relief: '#10B981',
   education: '#14B8A6',
+  housing: '#0F766E',
   emergency: '#B91C1C',
   mosque_community: '#0D9488',
   general_sadaqah: '#34D399',
@@ -151,25 +152,25 @@ export function TransparencyImpactSection({
     <section
       id="transparency-impact"
       data-testid="transparency-impact-section"
-      className="scroll-mt-20 border-b border-[#E2DDD3] bg-white dark:border-stone-800 dark:bg-stone-950"
+      className="scroll-mt-20 border-b border-[#E4E4E7] bg-white dark:border-stone-800 dark:bg-stone-950"
     >
       <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold tracking-wide text-[#A16207] dark:text-amber-400">
+            <p className="text-xs font-semibold tracking-wide text-[#047857] dark:text-emerald-400">
               {t('transparency.eyebrow')}
             </p>
             <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#065F46] dark:text-emerald-400">
               {t('transparency.title')}
             </h2>
-            <p className="mt-2 text-base leading-relaxed text-[#57534E] dark:text-stone-400">
+            <p className="mt-2 text-base leading-relaxed text-[#52525B] dark:text-stone-400">
               {t('transparency.subtitle')}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <div
-              className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-[#E2DDD3] bg-[#F7F4EE] p-1 dark:border-stone-700 dark:bg-stone-900"
+              className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#F4F4F5] p-1 dark:border-stone-700 dark:bg-stone-900"
               role="group"
               aria-label={t('transparency.chartTitle')}
             >
@@ -180,7 +181,7 @@ export function TransparencyImpactSection({
                 className={`rounded-md px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   viewMode === 'pledged'
                     ? 'bg-[#065F46] text-white shadow-xs'
-                    : 'text-[#57534E] hover:text-[#1C1917] dark:text-stone-400 dark:hover:text-white'
+                    : 'text-[#52525B] hover:text-[#18181B] dark:text-stone-400 dark:hover:text-white'
                 }`}
               >
                 {t('transparency.viewPledgedOnly')}
@@ -192,7 +193,7 @@ export function TransparencyImpactSection({
                 className={`rounded-md px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   viewMode === 'comparison'
                     ? 'bg-[#065F46] text-white shadow-xs'
-                    : 'text-[#57534E] hover:text-[#1C1917] dark:text-stone-400 dark:hover:text-white'
+                    : 'text-[#52525B] hover:text-[#18181B] dark:text-stone-400 dark:hover:text-white'
                 }`}
               >
                 {t('transparency.viewComparison')}
@@ -202,9 +203,9 @@ export function TransparencyImpactSection({
         </div>
 
         {/* Dynamic Recharts Distribution & Cause Ledger */}
-        <div className="mt-10 overflow-hidden rounded-xl border border-[#E2DDD3] bg-[#F7F4EE]/55 dark:border-stone-800 dark:bg-stone-900/60">
+        <div className="mt-10 overflow-hidden rounded-xl border border-[#E4E4E7] bg-[#FAFAF9] shadow-xs dark:border-stone-800 dark:bg-stone-900/60">
           {/* Live Summary Strip */}
-          <div className="grid grid-cols-1 divide-y divide-[#E2DDD3] border-b border-[#E2DDD3] bg-white dark:divide-stone-800 dark:border-stone-800 dark:bg-stone-900 sm:grid-cols-3 sm:divide-x sm:divide-y-0 rtl:sm:divide-x-reverse">
+          <div className="grid grid-cols-1 divide-y divide-[#E4E4E7] border-b border-[#E4E4E7] bg-white dark:divide-stone-800 dark:border-stone-800 dark:bg-stone-900 sm:grid-cols-3 sm:divide-x sm:divide-y-0 rtl:sm:divide-x-reverse">
             <div className="px-6 py-5">
               <p className="text-xs font-medium text-[#57534E] dark:text-stone-400">
                 {t('transparency.totalPledged')}

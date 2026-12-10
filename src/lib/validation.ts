@@ -3,8 +3,14 @@ import type {
   CampaignUrgency,
   CaseCategory,
   DonationTypeFilter,
+  FeedbackCategory,
+  FeedbackInput,
+  FeedbackRecord,
+  FeedbackStatus,
   Locale,
   PaymentMethod,
+  PayoutMethod,
+  TransferStatus,
   UserRole,
 } from '../types/database';
 
@@ -41,6 +47,7 @@ export const ALLOWED_CATEGORIES: readonly CaseCategory[] = [
   'poor_families',
   'food_relief',
   'education',
+  'housing',
   'emergency',
   'mosque_community',
   'general_sadaqah',
@@ -65,6 +72,37 @@ export const ALLOWED_PAYMENT_METHODS: readonly PaymentMethod[] = [
   'international_card',
 ];
 
+export const ALLOWED_PAYOUT_METHODS: readonly PayoutMethod[] = [
+  'ccp',
+  'bank_rib',
+];
+
+export const ALLOWED_TRANSFER_STATUSES: readonly TransferStatus[] = [
+  'pending',
+  'processing',
+  'completed',
+  'failed',
+];
+
+export const ALLOWED_FEEDBACK_CATEGORIES: readonly FeedbackCategory[] = [
+  'suggestion',
+  'technical_issue',
+  'design',
+  'ux',
+];
+
+export const ALLOWED_FEEDBACK_STATUSES: readonly FeedbackStatus[] = [
+  'pending',
+  'reviewed',
+];
+
+export const FEEDBACK_NAME_MAX_LENGTH = 80;
+export const FEEDBACK_MESSAGE_MIN_LENGTH = 5;
+export const FEEDBACK_MESSAGE_MAX_LENGTH = 1000;
+
+export const DEMO_TRANSFER_NOTICE =
+  'DEMO MODE — Simulated Transfer (No real bank/CCP disbursement executed)';
+
 export interface ValidationErrors {
   [field: string]: string;
 }
@@ -77,6 +115,32 @@ export function isValidEmail(email: string): boolean {
 export function isValidPhone(phone: string): boolean {
   const digits = phone.replace(/[\s\-().+]/g, '');
   return digits.length >= 9 && digits.length <= 15 && /^\d+$/.test(digits);
+}
+
+export function isValidCcpOrRib(method: PayoutMethod, rawAccountNumber: string): boolean {
+  const compact = rawAccountNumber.replace(/[\s-]/g, '').trim();
+  if (method === 'ccp') {
+    // Supports standard 10-12 digit CCP/clé or 20-digit Algérie Poste RIP (00799999...)
+    return /^\d{10,20}$/.test(compact);
+  }
+  if (method === 'bank_rib') {
+    // Supports Algerian 20-digit RIB or international IBAN up to 28 alphanumeric chars
+    return /^[A-Za-z0-9]{16,28}$/.test(compact);
+  }
+  return false;
+}
+
+export function maskAccountNumber(rawAccountNumber?: string | null): string {
+  if (!rawAccountNumber) return '';
+  const compact = rawAccountNumber.replace(/[\s-]/g, '').trim();
+  if (compact.length <= 4) return '••••';
+  return `•••• ${compact.slice(-4)}`;
+}
+
+export function escapeCsvCell(value: string | number | boolean | null | undefined): string {
+  const raw = value === null || value === undefined ? '' : String(value);
+  const formulaSafe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${formulaSafe.replace(/"/g, '""')}"`;
 }
 
 export function validateLoginForm(email: string, password: string): ValidationErrors {
@@ -127,6 +191,9 @@ export function validateRegistrationForm(input: {
 export function validateAssistanceRequest(input: AssistanceRequestInput): ValidationErrors {
   const errors: ValidationErrors = {};
 
+  if (input.applicantFullName !== undefined && input.applicantFullName.trim().length < 2) {
+    errors.applicantFullName = 'validation.fullNameRequired';
+  }
   if (!ALLOWED_CATEGORIES.includes(input.category)) {
     errors.category = 'validation.categoryRequired';
   }
@@ -153,6 +220,47 @@ export function validateAssistanceRequest(input: AssistanceRequestInput): Valida
     errors.privateContactPhone = 'validation.phoneInvalid';
   }
 
+  const hasPayoutFields =
+    input.payoutMethod !== undefined ||
+    (input.payoutAccountNumber !== undefined && input.payoutAccountNumber.trim().length > 0);
+  if (hasPayoutFields) {
+    const method = input.payoutMethod || 'ccp';
+    if (!ALLOWED_PAYOUT_METHODS.includes(method)) {
+      errors.payoutMethod = 'validation.payoutMethodInvalid';
+    }
+    if (!input.payoutAccountHolder || input.payoutAccountHolder.trim().length < 2) {
+      errors.payoutAccountHolder = 'validation.payoutHolderRequired';
+    }
+    if (!isValidCcpOrRib(method, input.payoutAccountNumber || '')) {
+      errors.payoutAccountNumber = 'validation.payoutAccountInvalid';
+    }
+  }
+
+  return errors;
+}
+
+export function validateBeneficiaryTransferInput(input: {
+  amountDzd: number;
+  payoutMethod: PayoutMethod;
+  destinationAccountNumber?: string | null;
+  beneficiaryDisplayLabel: string;
+}): ValidationErrors {
+  const errors: ValidationErrors = {};
+  if (!Number.isFinite(input.amountDzd) || input.amountDzd < 500 || input.amountDzd > 50000000) {
+    errors.amountDzd = 'validation.transferAmountRange';
+  }
+  if (!ALLOWED_PAYOUT_METHODS.includes(input.payoutMethod)) {
+    errors.payoutMethod = 'validation.payoutMethodInvalid';
+  }
+  if (!input.beneficiaryDisplayLabel || input.beneficiaryDisplayLabel.trim().length < 2) {
+    errors.beneficiaryDisplayLabel = 'validation.fullNameRequired';
+  }
+  if (
+    input.destinationAccountNumber &&
+    !isValidCcpOrRib(input.payoutMethod, input.destinationAccountNumber)
+  ) {
+    errors.destinationAccountNumber = 'validation.payoutAccountInvalid';
+  }
   return errors;
 }
 
@@ -243,10 +351,67 @@ export function generateAnonymizedCaseCode(category: CaseCategory, sequenceNumbe
     poor_families: 'FAM',
     food_relief: 'FOD',
     education: 'EDU',
+    housing: 'HSG',
     emergency: 'EMG',
     mosque_community: 'MSQ',
     general_sadaqah: 'SDQ',
   };
   const padded = String(Math.max(1, sequenceNumber)).padStart(3, '0');
   return `ALG-${prefixMap[category]}-${padded}`;
+}
+
+export function sanitizeFeedbackText(raw: string, maxLength: number): string {
+  return raw.replace(/\s+/g, ' ').trim().slice(0, maxLength);
+}
+
+export function validateFeedbackInput(input: FeedbackInput): ValidationErrors {
+  const errors: ValidationErrors = {};
+
+  if (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5) {
+    errors.rating = 'validation.feedbackRatingRange';
+  }
+
+  if (!ALLOWED_FEEDBACK_CATEGORIES.includes(input.category)) {
+    errors.category = 'validation.feedbackCategoryInvalid';
+  }
+
+  const trimmedName = (input.name ?? '').trim();
+  if (trimmedName.length > FEEDBACK_NAME_MAX_LENGTH) {
+    errors.name = 'validation.feedbackNameMax';
+  }
+
+  const trimmedMessage = (input.message ?? '').trim();
+  if (trimmedMessage.length < FEEDBACK_MESSAGE_MIN_LENGTH) {
+    errors.message = 'validation.feedbackMessageMin';
+  } else if (trimmedMessage.length > FEEDBACK_MESSAGE_MAX_LENGTH) {
+    errors.message = 'validation.feedbackMessageMax';
+  }
+
+  return errors;
+}
+
+export function filterFeedbackItems(
+  items: FeedbackRecord[],
+  filters: {
+    status?: 'all' | FeedbackStatus;
+    category?: 'all' | FeedbackCategory;
+    rating?: 'all' | number;
+  }
+): FeedbackRecord[] {
+  return items.filter((item) => {
+    if (filters.status && filters.status !== 'all' && item.status !== filters.status) {
+      return false;
+    }
+    if (filters.category && filters.category !== 'all' && item.category !== filters.category) {
+      return false;
+    }
+    if (
+      filters.rating !== undefined &&
+      filters.rating !== 'all' &&
+      item.rating !== filters.rating
+    ) {
+      return false;
+    }
+    return true;
+  });
 }

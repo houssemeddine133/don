@@ -5,21 +5,56 @@ export interface SupabaseEnvConfig {
   anonKey?: string;
 }
 
+export function cleanEnvValue(value?: string | null): string | undefined {
+  if (!value) return undefined;
+  let trimmed = value.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    trimmed = trimmed.slice(1, -1).trim();
+  }
+  return trimmed || undefined;
+}
+
+export function normalizeSupabaseUrl(rawUrl?: string | null): string | undefined {
+  const cleaned = cleanEnvValue(rawUrl);
+  if (!cleaned) return undefined;
+  return cleaned.replace(/\/+$/, '');
+}
+
 export function getPublicSupabaseEnv(): SupabaseEnvConfig {
   const env = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env;
   return {
-    url: env?.VITE_SUPABASE_URL?.trim(),
-    anonKey: env?.VITE_SUPABASE_ANON_KEY?.trim(),
+    url: normalizeSupabaseUrl(env?.VITE_SUPABASE_URL),
+    anonKey: cleanEnvValue(env?.VITE_SUPABASE_ANON_KEY),
   };
 }
 
+export function getSupabaseProjectHost(
+  config: SupabaseEnvConfig = getPublicSupabaseEnv()
+): string | null {
+  if (!config.url) return null;
+  try {
+    return new URL(config.url).host;
+  } catch {
+    return null;
+  }
+}
+
 export function isSupabaseConfigValid(config: SupabaseEnvConfig): boolean {
-  if (!config.url || !config.anonKey) {
+  const url = normalizeSupabaseUrl(config.url);
+  const anonKey = cleanEnvValue(config.anonKey);
+  if (!url || !anonKey) {
     return false;
   }
   try {
-    const parsed = new URL(config.url);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    const parsed = new URL(url);
+    return (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      Boolean(parsed.hostname) &&
+      !url.includes('MY_SUPABASE')
+    );
   } catch {
     return false;
   }
@@ -32,11 +67,15 @@ export function createSupabaseBrowserClient(
     return null;
   }
 
-  return createClient(config.url as string, config.anonKey as string, {
+  const normalizedUrl = normalizeSupabaseUrl(config.url) as string;
+  const normalizedAnonKey = cleanEnvValue(config.anonKey) as string;
+
+  return createClient(normalizedUrl, normalizedAnonKey, {
     auth: {
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: true,
+      flowType: 'pkce',
     },
   });
 }

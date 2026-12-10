@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ShieldCheck, Users } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardFooter, CardHeader } from '../ui/card';
 import { ShareButtons } from './ShareButtons';
@@ -10,10 +10,10 @@ import type { PublicBeneficiaryCase } from '../../types/database';
 
 interface BeneficiaryCaseCardProps {
   item: PublicBeneficiaryCase;
-  onSelectCase: (item: PublicBeneficiaryCase) => void;
+  onSelectCase?: (item: PublicBeneficiaryCase) => void;
 }
 
-export function BeneficiaryCaseCard({ item, onSelectCase }: BeneficiaryCaseCardProps) {
+export function BeneficiaryCaseCard({ item }: BeneficiaryCaseCardProps) {
   const { locale, t } = useI18n();
   const [imgError, setImgError] = useState(false);
 
@@ -27,7 +27,7 @@ export function BeneficiaryCaseCard({ item, onSelectCase }: BeneficiaryCaseCardP
 
   return (
     <Card
-      className={`flex flex-col overflow-hidden transition-colors hover:border-[#C7BFB1] dark:hover:border-stone-700 ${
+      className={`flex flex-col overflow-hidden transition-shadow hover:shadow-md ${
         isEmergency ? 'border-[#991B1B]/45 dark:border-red-700/60' : ''
       }`}
     >
@@ -43,7 +43,7 @@ export function BeneficiaryCaseCard({ item, onSelectCase }: BeneficiaryCaseCardP
 
       <Link
         to={`/campaigns/${item.id}`}
-        className="relative block aspect-[4/3] w-full overflow-hidden bg-[#EDE8DF] dark:bg-stone-800"
+        className="relative block aspect-[4/3] w-full overflow-hidden bg-[#F4F4F5] dark:bg-stone-800"
       >
         {!imgError ? (
           <img
@@ -54,9 +54,9 @@ export function BeneficiaryCaseCard({ item, onSelectCase }: BeneficiaryCaseCardP
             className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.02]"
           />
         ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#EDE8DF] to-[#E2DDD3] p-6 text-center dark:from-stone-800 dark:to-stone-900">
+          <div className="flex h-full w-full flex-col items-center justify-center bg-[#ECFDF5] p-6 text-center dark:from-stone-800 dark:to-stone-900">
             <ShieldCheck className="h-8 w-8 text-[#065F46] dark:text-emerald-400" />
-            <span className="mt-2 font-mono text-xs text-[#57534E] dark:text-stone-400">
+            <span className="mt-2 font-mono text-xs text-[#52525B] dark:text-stone-400">
               {item.publicCode}
             </span>
           </div>
@@ -64,7 +64,7 @@ export function BeneficiaryCaseCard({ item, onSelectCase }: BeneficiaryCaseCardP
       </Link>
 
       <CardHeader className="pb-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E] dark:text-stone-400">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#52525B] dark:text-stone-400">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-mono font-semibold text-[#065F46] dark:text-emerald-400">
               {item.publicCode}
@@ -80,7 +80,7 @@ export function BeneficiaryCaseCard({ item, onSelectCase }: BeneficiaryCaseCardP
           </span>
         </div>
 
-        <h3 className="mt-1.5 text-lg font-semibold leading-snug text-[#1C1917] dark:text-stone-100">
+        <h3 className="mt-1.5 text-lg font-semibold leading-snug text-[#18181B] dark:text-stone-100">
           <Link to={`/campaigns/${item.id}`} className="hover:text-[#065F46] dark:hover:text-emerald-400">
             {item.title[locale]}
           </Link>
@@ -88,11 +88,11 @@ export function BeneficiaryCaseCard({ item, onSelectCase }: BeneficiaryCaseCardP
       </CardHeader>
 
       <CardContent className="flex-1 space-y-4">
-        <p className="line-clamp-3 text-sm leading-relaxed text-[#57534E] dark:text-stone-400">
+        <p className="line-clamp-3 text-sm leading-relaxed text-[#52525B] dark:text-stone-400">
           {item.summary[locale]}
         </p>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E] dark:text-stone-400">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[#52525B] dark:text-stone-400">
           <span>{t(`countries.${item.country}`) || item.country}</span>
           <span aria-hidden="true">·</span>
           <span>
@@ -103,7 +103,7 @@ export function BeneficiaryCaseCard({ item, onSelectCase }: BeneficiaryCaseCardP
           {isUrgent && (
             <>
               <span aria-hidden="true">·</span>
-              <span className="font-semibold text-[#A16207] dark:text-amber-400">
+              <span className="font-semibold text-[#B45309] dark:text-amber-400">
                 {t('featured.urgentBadge')}
               </span>
             </>
@@ -112,10 +112,10 @@ export function BeneficiaryCaseCard({ item, onSelectCase }: BeneficiaryCaseCardP
 
         <div className="space-y-2 pt-1">
           <div className="flex items-baseline justify-between gap-2 text-xs">
-            <span className="font-semibold text-[#1C1917] dark:text-stone-100 tabular-nums">
+            <span className="font-semibold text-[#065F46] dark:text-emerald-400 tabular-nums">
               {formatDzd(item.pledgedAmountDzd, locale)}
             </span>
-            <span className="text-[#57534E] dark:text-stone-400 tabular-nums">
+            <span className="text-[#52525B] dark:text-stone-400 tabular-nums">
               {t('featured.pledgedOf')} {formatDzd(item.targetAmountDzd, locale)}
             </span>
           </div>
@@ -126,7 +126,7 @@ export function BeneficiaryCaseCard({ item, onSelectCase }: BeneficiaryCaseCardP
             aria-valuemin={0}
             aria-valuemax={100}
             aria-label={`${item.publicCode} funding progress`}
-            className="h-2 w-full overflow-hidden rounded-full bg-[#EDE8DF] dark:bg-stone-800"
+            className="h-2 w-full overflow-hidden rounded-full bg-[#E4E4E7] dark:bg-stone-800"
           >
             <div
               className="h-full rounded-full bg-[#065F46] transition-transform duration-300 dark:bg-emerald-500"
@@ -134,18 +134,22 @@ export function BeneficiaryCaseCard({ item, onSelectCase }: BeneficiaryCaseCardP
             />
           </div>
 
-          <div className="flex items-center justify-between text-xs text-[#57534E] dark:text-stone-400 tabular-nums">
-            <span>
-              {item.beneficiariesHelped || item.householdDependents} {t('featured.beneficiaries')}
+          <div className="flex items-center justify-between text-xs text-[#52525B] dark:text-stone-400 tabular-nums">
+            <span className="inline-flex items-center gap-1">
+              <Users className="h-3.5 w-3.5 text-[#065F46] dark:text-emerald-400" />
+              {item.donorsCount} {t('featured.donorsCount')}
             </span>
-            <span>{progress}%</span>
+            <span>
+              {item.beneficiariesHelped || item.householdDependents} {t('featured.beneficiaries')} ·{' '}
+              <strong className="text-[#18181B] dark:text-stone-100">{progress}%</strong>
+            </span>
           </div>
         </div>
       </CardContent>
 
       <CardFooter className="flex items-center gap-2 pt-2">
-        <Button type="button" className="flex-1" onClick={() => onSelectCase(item)}>
-          {t('featured.viewCase')}
+        <Button asChild className="flex-1">
+          <Link to={`/donate/${item.id}`}>{t('featured.viewCase')}</Link>
         </Button>
         <Button asChild variant="outline" size="default" className="px-3">
           <Link to={`/campaigns/${item.id}`}>{t('featured.viewDetails')}</Link>

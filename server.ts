@@ -4,19 +4,29 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { createServer as createViteServer } from 'vite';
 import {
+  PUBLIC_CAMPAIGN_STATUSES,
+  acceptAdminInvitationForUser,
   addAuditLog,
   addNotification,
   adminUpdateUser,
+  claimPlatformOwnerPassword,
+  createAdminInvitation,
   createAssistanceRequestRecord,
+  createBeneficiaryTransfer,
   createCampaign,
   createCampaignUpdate,
   createDonation,
+  createFeedback,
   createFraudReport,
   createSupportMessage,
   createUser,
+  deleteFeedback,
   deleteRejectedCampaign,
+  ensurePreviewAdminRole,
+  findAdminInvitationByTokenHash,
+  findAdminRoleByEmailOrUserId,
+  findAdminRoleById,
   findUserByEmail,
   findUserById,
   getAssistanceRequestCount,
@@ -24,12 +34,19 @@ import {
   getDb,
   getNextCampaignSequence,
   getPlatformImpactStats,
+  getPlatformOwnerEmail,
+  getPrivateRequestById,
+  isOwnerPasswordClaimed,
+  listAdminInvitations,
+  listAdminRoles,
   listAllCampaigns,
   listAllDonations,
+  listAllFeedback,
   listAllUsers,
   listAssistanceRequestsByUser,
   listAssistanceRequestsForAdmin,
   listAuditLogs,
+  listBeneficiaryTransfers,
   listCampaignDocuments,
   listCampaignUpdates,
   listDonationsByDonor,
@@ -38,9 +55,17 @@ import {
   listOrganizerCampaigns,
   listPublicCampaigns,
   listPublicDonationsForCampaign,
+  listRecentApprovedRequestsPublic,
+  listTransfersForBeneficiary,
   markNotificationRead,
   rejectAssistanceRequest,
+  removeAdminRoleRecord,
+  revokeAdminInvitation,
+  touchAdminActivity,
+  updateAdminRoleRecord,
+  updateBeneficiaryTransferStatus,
   updateCampaignStatus,
+  updateFeedbackStatus,
   updateFraudReportStatus,
   updateUserProfile,
   verifyAssistanceRequestAndPublish,
@@ -49,30 +74,58 @@ import { getPaymentGatewayStatuses, prepareDonationPayment } from './server/paym
 import {
   createServerSupabaseAdmin,
   createServerSupabaseAnon,
+  getServerSupabaseUrl,
+  isServerSupabaseAnonConfigured,
   isServerSupabaseConfigured,
 } from './src/lib/supabase/server.ts';
 import {
+  ALL_ADMIN_PERMISSIONS,
+  hasAdminPermission,
+  isStaffRole,
+  normalizeEmail,
+  resolveEffectivePermissions,
+  sanitizePermissionsForRole,
+  validateAdminMutationGuard,
+} from './src/lib/admin-rbac.ts';
+import {
+  ALLOWED_FEEDBACK_STATUSES,
   ALLOWED_PAYMENT_METHODS,
+  ALLOWED_PAYOUT_METHODS,
+  ALLOWED_TRANSFER_STATUSES,
+  DEMO_TRANSFER_NOTICE,
+  FEEDBACK_MESSAGE_MAX_LENGTH,
+  FEEDBACK_NAME_MAX_LENGTH,
+  escapeCsvCell,
   generateAnonymizedCaseCode,
   isValidEmail,
+  maskAccountNumber,
   runPreliminaryCampaignChecks,
   validateAssistanceRequest,
+  validateBeneficiaryTransferInput,
   validateCampaignInput,
+  validateFeedbackInput,
   validateLoginForm,
   validateRegistrationForm,
 } from './src/lib/validation.ts';
 import type {
   AccountStatus,
+  AdminPermission,
+  AdminStaffRole,
   CampaignUrgency,
   CaseCategory,
   CaseStatus,
   DonationPledgeRecord,
   DonationTypeFilter,
+  FeedbackCategory,
+  FeedbackRecord,
+  FeedbackStatus,
   Locale,
   PaymentMethod,
   PaymentMode,
+  PayoutMethod,
   PledgeKind,
   PledgeStatus,
+  TransferStatus,
   UserProfile,
   UserRole,
 } from './src/types/database.ts';
@@ -87,6 +140,32 @@ const PUBLIC_UPLOADS_DIR = path.resolve(__dirname, 'data', 'uploads', 'public');
 const PRIVATE_UPLOADS_DIR = path.resolve(__dirname, 'data', 'uploads', 'private');
 fs.mkdirSync(PUBLIC_UPLOADS_DIR, { recursive: true });
 fs.mkdirSync(PRIVATE_UPLOADS_DIR, { recursive: true });
+
+// Simple bounded in-memory rate limiter for anonymous public feedback submissions
+const FEEDBACK_RATE_WINDOW_MS = 15 * 60 * 1000;
+const FEEDBACK_RATE_MAX_REQUESTS = 15;
+const feedbackRateBuckets = new Map<string, number[]>();
+
+function isFeedbackRateLimited(ipKey: string): boolean {
+  const now = Date.now();
+  if (feedbackRateBuckets.size > 1000) {
+    for (const [key, timestamps] of feedbackRateBuckets.entries()) {
+      const fresh = timestamps.filter((t) => now - t < FEEDBACK_RATE_WINDOW_MS);
+      if (fresh.length === 0) feedbackRateBuckets.delete(key);
+      else feedbackRateBuckets.set(key, fresh);
+    }
+  }
+  const existing = (feedbackRateBuckets.get(ipKey) || []).filter(
+    (t) => now - t < FEEDBACK_RATE_WINDOW_MS
+  );
+  if (existing.length >= FEEDBACK_RATE_MAX_REQUESTS) {
+    feedbackRateBuckets.set(ipKey, existing);
+    return true;
+  }
+  existing.push(now);
+  feedbackRateBuckets.set(ipKey, existing);
+  return false;
+}
 
 function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -103,10 +182,16 @@ function verifyPassword(password: string, stored: string): boolean {
   return crypto.timingSafeEqual(derived, keyBuf);
 }
 
+function hashInviteToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken.trim()).digest('hex');
+}
+
 interface SessionPayload {
   userId: string;
   email: string;
   role: UserRole;
+  adminPermissions?: AdminPermission[];
+  isPlatformOwner?: boolean;
   fullName: string;
   wilaya: string | null;
   country: string;
@@ -120,6 +205,8 @@ function signSessionToken(profile: UserProfile): string {
     userId: profile.id,
     email: profile.email,
     role: profile.role,
+    adminPermissions: profile.adminPermissions,
+    isPlatformOwner: profile.isPlatformOwner,
     fullName: profile.fullName,
     wilaya: profile.wilaya,
     country: profile.country,
@@ -153,27 +240,146 @@ function verifySessionToken(token: string): SessionPayload | null {
   }
 }
 
+const SESSION_COOKIE_NAME = 'sadaqati_session';
+
+function parseCookies(cookieHeader?: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!cookieHeader) return out;
+  for (const part of cookieHeader.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = part.slice(0, eqIdx).trim();
+    const val = part.slice(eqIdx + 1).trim();
+    if (key) {
+      try {
+        out[key] = decodeURIComponent(val);
+      } catch {
+        out[key] = val;
+      }
+    }
+  }
+  return out;
+}
+
+function isHttpsRequest(req: Request): boolean {
+  const xfProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+  return req.secure || xfProto.includes('https');
+}
+
+function setSessionCookie(req: Request, res: Response, token: string): void {
+  const https = isHttpsRequest(req);
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'Max-Age=43200',
+  ];
+  if (https) {
+    parts.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(req: Request, res: Response): void {
+  const https = isHttpsRequest(req);
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'Max-Age=0',
+  ];
+  if (https) {
+    parts.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function isSameOriginCookieMutationAllowed(req: Request): boolean {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase())) {
+    return true;
+  }
+  if (String(req.headers['x-requested-with'] || '').toLowerCase() === 'xmlhttprequest') {
+    return true;
+  }
+  const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').toLowerCase();
+  if (!expectedHost) return false;
+  const originHeader = req.headers.origin || req.headers.referer;
+  if (!originHeader) return false;
+  try {
+    const originHost = new URL(String(originHeader)).host.toLowerCase();
+    return originHost === expectedHost;
+  } catch {
+    return false;
+  }
+}
+
+function extractRequestToken(req: Request): { token: string; source: 'bearer' | 'cookie' } | null {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice('Bearer '.length).trim();
+    if (token) return { token, source: 'bearer' };
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  const cookieToken = cookies[SESSION_COOKIE_NAME]?.trim();
+  if (cookieToken) {
+    if (!isSameOriginCookieMutationAllowed(req)) {
+      return null;
+    }
+    return { token: cookieToken, source: 'cookie' };
+  }
+  return null;
+}
+
 interface AuthenticatedRequest extends Request {
   sessionUser?: SessionPayload;
+  sessionToken?: string;
 }
 
 async function resolveSession(req: Request): Promise<SessionPayload | null> {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  const extracted = extractRequestToken(req);
+  if (!extracted) {
     return null;
   }
-  const token = authHeader.slice('Bearer '.length).trim();
-  if (!token) return null;
+  const { token } = extracted;
 
+  const ownerEmail = getPlatformOwnerEmail();
   const localSession = verifySessionToken(token);
   if (localSession) {
-    // Hydrate latest profile state from SQLite if user exists in DB
     const dbUser = findUserById(localSession.userId);
     if (dbUser) {
       if (dbUser.accountStatus === 'suspended') return null;
+
+      let effectiveRole = dbUser.role;
+      let adminPermissions = dbUser.adminPermissions;
+      let isPlatformOwner = Boolean(dbUser.isPlatformOwner);
+
+      if (isStaffRole(effectiveRole)) {
+        const adminRow = findAdminRoleByEmailOrUserId(dbUser.email, dbUser.id);
+        if (adminRow) {
+          if (!adminRow.isActive) {
+            return null;
+          }
+          effectiveRole = adminRow.adminRole;
+          adminPermissions = adminRow.permissions;
+          isPlatformOwner = adminRow.isPlatformOwner;
+        }
+        if (effectiveRole === 'super_admin' && normalizeEmail(dbUser.email) !== ownerEmail) {
+          effectiveRole = 'admin';
+          isPlatformOwner = false;
+          adminPermissions = resolveEffectivePermissions('admin');
+        }
+      }
+
       return {
         ...localSession,
-        role: dbUser.role,
+        email: dbUser.email,
+        role: effectiveRole,
+        adminPermissions,
+        isPlatformOwner,
         fullName: dbUser.fullName,
         wilaya: dbUser.wilaya,
         country: dbUser.country,
@@ -184,27 +390,72 @@ async function resolveSession(req: Request): Promise<SessionPayload | null> {
     return localSession;
   }
 
-  const supabaseAdmin = createServerSupabaseAdmin();
-  if (supabaseAdmin) {
-    const { data, error } = await supabaseAdmin.auth.getUser(token);
-    if (!error && data.user) {
-      const { data: profileRow } = await supabaseAdmin
-        .from('profiles')
-        .select('role, full_name, wilaya, country, preferred_locale, organizer_approved')
-        .eq('id', data.user.id)
-        .single();
+  const supabaseVerifier = createServerSupabaseAdmin() || createServerSupabaseAnon();
+  if (supabaseVerifier) {
+    try {
+      const { data, error } = await supabaseVerifier.auth.getUser(token);
+      if (!error && data.user) {
+        const userEmail = normalizeEmail(data.user.email || '');
+        const supabaseAdmin = createServerSupabaseAdmin();
+        let profileRow: Record<string, unknown> | null = null;
+        let adminRoleRow: Record<string, unknown> | null = null;
 
-      return {
-        userId: data.user.id,
-        email: data.user.email || '',
-        role: (profileRow?.role as UserRole) || 'donor',
-        fullName: profileRow?.full_name || data.user.email || 'Member',
-        wilaya: profileRow?.wilaya || null,
-        country: profileRow?.country || 'Algeria',
-        preferredLocale: (profileRow?.preferred_locale as Locale) || 'ar',
-        organizerApproved: Boolean(profileRow?.organizer_approved),
-        exp: Date.now() + 1000 * 60 * 60,
-      };
+        if (supabaseAdmin) {
+          const [profRes, adminRes] = await Promise.all([
+            supabaseAdmin
+              .from('profiles')
+              .select('role, full_name, wilaya, country, preferred_locale, organizer_approved, account_status')
+              .eq('id', data.user.id)
+              .maybeSingle(),
+            supabaseAdmin
+              .from('admin_roles')
+              .select('*')
+              .or(`user_id.eq.${data.user.id},email.eq.${userEmail}`)
+              .maybeSingle(),
+          ]);
+          profileRow = profRes.data;
+          adminRoleRow = adminRes.data;
+        }
+
+        if (profileRow?.account_status === 'suspended') return null;
+        if (adminRoleRow && adminRoleRow.is_active === false) return null;
+
+        const isOwner = userEmail === ownerEmail;
+        const meta = (data.user.user_metadata || {}) as Record<string, unknown>;
+        let role: UserRole = (profileRow?.role as UserRole) || 'donor';
+        let adminPermissions: AdminPermission[] | undefined;
+        let isPlatformOwner = false;
+
+        if (isOwner) {
+          role = 'super_admin';
+          adminPermissions = [...ALL_ADMIN_PERMISSIONS];
+          isPlatformOwner = true;
+        } else if (adminRoleRow && adminRoleRow.is_active) {
+          role = (adminRoleRow.admin_role === 'super_admin' ? 'admin' : adminRoleRow.admin_role) as AdminStaffRole;
+          adminPermissions = sanitizePermissionsForRole(
+            role === 'moderator' ? 'moderator' : 'admin',
+            Array.isArray(adminRoleRow.permissions) ? (adminRoleRow.permissions as string[]) : undefined
+          );
+        } else if (role === 'super_admin') {
+          role = 'donor';
+        }
+
+        return {
+          userId: data.user.id,
+          email: userEmail,
+          role,
+          adminPermissions,
+          isPlatformOwner,
+          fullName: String(profileRow?.full_name || meta.full_name || data.user.email || 'Member'),
+          wilaya: profileRow?.wilaya ? String(profileRow.wilaya) : null,
+          country: String(profileRow?.country || 'Algeria'),
+          preferredLocale: (profileRow?.preferred_locale as Locale) || 'ar',
+          organizerApproved: Boolean(profileRow?.organizer_approved),
+          exp: Date.now() + 1000 * 60 * 60,
+        };
+      }
+    } catch (err) {
+      console.error('Supabase session verification error:', err);
     }
   }
 
@@ -222,6 +473,51 @@ function requireAuth(allowedRoles?: UserRole[]) {
       res.status(403).json({ error: 'Insufficient role permissions' });
       return;
     }
+    req.sessionUser = session;
+    next();
+  };
+}
+
+function requirePermission(permission: AdminPermission) {
+  return async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    const session = await resolveSession(req);
+    if (!session) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
+    }
+    if (!isStaffRole(session.role)) {
+      res.status(403).json({ error: 'Administrator access required.' });
+      return;
+    }
+    if (!hasAdminPermission({ role: session.role, adminPermissions: session.adminPermissions }, permission)) {
+      res.status(403).json({ error: `Permission denied: ${permission} is required.` });
+      return;
+    }
+    touchAdminActivity(session.email);
+    req.sessionUser = session;
+    next();
+  };
+}
+
+function requireSuperAdmin() {
+  return async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    const session = await resolveSession(req);
+    if (!session) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
+    }
+    const ownerEmail = getPlatformOwnerEmail();
+    if (
+      session.role !== 'super_admin' ||
+      normalizeEmail(session.email) !== ownerEmail ||
+      !session.isPlatformOwner
+    ) {
+      res.status(403).json({
+        error: 'Forbidden: Only the Platform Owner (Super Administrator) can manage administrator accounts.',
+      });
+      return;
+    }
+    touchAdminActivity(session.email);
     req.sessionUser = session;
     next();
   };
@@ -249,14 +545,26 @@ async function bootstrapServer() {
   getDb();
 
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '3mb' }));
 
   // 1. Health & gateway readiness (never exposes secret keys)
   app.get('/api/health', (_req, res) => {
+    const supaUrl = getServerSupabaseUrl();
+    let supabaseUrlHost: string | null = null;
+    if (supaUrl) {
+      try {
+        supabaseUrlHost = new URL(supaUrl).host;
+      } catch {
+        supabaseUrlHost = null;
+      }
+    }
     res.json({
       ok: true,
       dbEngine: 'sqlite',
       supabaseConfigured: isServerSupabaseConfigured(),
+      supabaseClientConfigured: isServerSupabaseAnonConfigured(),
+      supabaseUrlHost,
       paymentGateways: getPaymentGatewayStatuses(),
     });
   });
@@ -265,12 +573,13 @@ async function bootstrapServer() {
     res.json({ gateways: getPaymentGatewayStatuses() });
   });
 
-  // 2. Public verified & funded campaigns + live platform totals
+  // 2. Public verified & active campaigns + live platform totals + anonymized recent approvals
   app.get('/api/cases', (_req, res) => {
     res.json({
       cases: listPublicCampaigns(),
       stats: getPlatformImpactStats(),
       updates: listCampaignUpdates(),
+      recentApprovedRequests: listRecentApprovedRequestsPublic(6),
     });
   });
 
@@ -284,13 +593,10 @@ async function bootstrapServer() {
 
     const session = await resolveSession(req);
     const isAdminOrOwner =
-      session && (session.role === 'admin' || session.userId === campaign.organizerId);
+      session &&
+      (isStaffRole(session.role) || session.userId === campaign.organizerId);
 
-    if (
-      campaign.status !== 'verified' &&
-      campaign.status !== 'funded' &&
-      !isAdminOrOwner
-    ) {
+    if (!PUBLIC_CAMPAIGN_STATUSES.includes(campaign.status) && !isAdminOrOwner) {
       res.status(404).json({ error: 'Campaign not found.' });
       return;
     }
@@ -425,12 +731,20 @@ async function bootstrapServer() {
     res.sendFile(resolved);
   });
 
-  app.get('/api/uploads/private/:filename', requireAuth(['admin', 'organizer']), (req, res) => {
-    const filename = req.params.filename;
-    if (!/^[a-zA-Z0-9._-]+$/.test(filename)) {
-      res.status(400).json({ error: 'Invalid filename.' });
-      return;
-    }
+  app.get(
+    '/api/uploads/private/:filename',
+    requireAuth(['super_admin', 'admin', 'moderator', 'organizer']),
+    (req: AuthenticatedRequest, res) => {
+      const user = req.sessionUser!;
+      if (isStaffRole(user.role) && !hasAdminPermission(user, 'verify_documents')) {
+        res.status(403).json({ error: 'Permission verify_documents required.' });
+        return;
+      }
+      const filename = req.params.filename;
+      if (!/^[a-zA-Z0-9._-]+$/.test(filename)) {
+        res.status(400).json({ error: 'Invalid filename.' });
+        return;
+      }
     const resolved = path.resolve(PRIVATE_UPLOADS_DIR, filename);
     if (!resolved.startsWith(PRIVATE_UPLOADS_DIR + path.sep) || !fs.existsSync(resolved)) {
       res.status(404).json({ error: 'Document not found.' });
@@ -444,7 +758,14 @@ async function bootstrapServer() {
   app.post('/api/assistance-requests', async (req: AuthenticatedRequest, res) => {
     const session = await resolveSession(req);
     const body = req.body || {};
+    const payoutMethod =
+      body.payoutMethod && ALLOWED_PAYOUT_METHODS.includes(body.payoutMethod)
+        ? (body.payoutMethod as PayoutMethod)
+        : undefined;
+
     const payload = {
+      applicantFullName:
+        body.applicantFullName !== undefined ? String(body.applicantFullName).trim() : undefined,
       category: body.category,
       wilaya: String(body.wilaya || ''),
       requestedAmountDzd: Number(body.requestedAmountDzd),
@@ -452,6 +773,12 @@ async function bootstrapServer() {
       situationSummary: String(body.situationSummary || ''),
       privateContactEmail: String(body.privateContactEmail || ''),
       privateContactPhone: String(body.privateContactPhone || ''),
+      payoutMethod,
+      payoutAccountHolder:
+        body.payoutAccountHolder !== undefined ? String(body.payoutAccountHolder).trim() : undefined,
+      payoutAccountNumber:
+        body.payoutAccountNumber !== undefined ? String(body.payoutAccountNumber).trim() : undefined,
+      payoutBankName: body.payoutBankName ? String(body.payoutBankName).trim() : null,
       documentFilename: body.documentFilename ? String(body.documentFilename) : null,
     };
 
@@ -469,6 +796,7 @@ async function bootstrapServer() {
       const { error } = await supabaseAdmin.from('assistance_requests').insert({
         id: recordId,
         beneficiary_user_id: session?.userId || null,
+        applicant_full_name: payload.applicantFullName || null,
         reference_ticket: ticket,
         category: payload.category,
         wilaya: payload.wilaya,
@@ -477,6 +805,13 @@ async function bootstrapServer() {
         situation_summary: payload.situationSummary.trim(),
         private_contact_email: payload.privateContactEmail.trim(),
         private_contact_phone: payload.privateContactPhone.trim(),
+        payout_method: payload.payoutMethod || null,
+        payout_account_holder: payload.payoutAccountHolder || null,
+        payout_account_number: payload.payoutAccountNumber
+          ? payload.payoutAccountNumber.replace(/[\s-]/g, '').trim()
+          : null,
+        payout_bank_name: payload.payoutBankName || null,
+        document_filename: payload.documentFilename || null,
         status: 'pending_review',
       });
       if (error) {
@@ -489,6 +824,7 @@ async function bootstrapServer() {
       id: recordId,
       referenceTicket: ticket,
       beneficiaryUserId: session?.userId || null,
+      applicantFullName: payload.applicantFullName || null,
       category: payload.category,
       wilaya: payload.wilaya,
       requestedAmountDzd: payload.requestedAmountDzd,
@@ -496,6 +832,10 @@ async function bootstrapServer() {
       situationSummary: payload.situationSummary,
       privateContactEmail: payload.privateContactEmail,
       privateContactPhone: payload.privateContactPhone,
+      payoutMethod: payload.payoutMethod || null,
+      payoutAccountHolder: payload.payoutAccountHolder || null,
+      payoutAccountNumber: payload.payoutAccountNumber || null,
+      payoutBankName: payload.payoutBankName || null,
       documentFilename: payload.documentFilename,
     });
 
@@ -518,18 +858,19 @@ async function bootstrapServer() {
     res.status(201).json({
       referenceTicket: created.referenceTicket,
       status: created.status,
+      maskedPayoutAccount: created.maskedPayoutAccount || null,
       createdAt: created.createdAt,
     });
   });
 
-  // 5. Registration (allows donor, beneficiary, or organizer; strictly blocks admin self-signup)
+  // 5. Registration (allows donor, beneficiary, or organizer; strictly blocks admin/owner self-signup)
   app.post('/api/auth/register', async (req, res) => {
     const body = req.body || {};
     const requestedRole = body.role;
     const safeRole: UserRole =
       requestedRole === 'beneficiary' || requestedRole === 'organizer' || requestedRole === 'donor'
         ? requestedRole
-        : 'admin';
+        : 'donor';
 
     const input = {
       fullName: String(body.fullName || '').trim(),
@@ -543,6 +884,13 @@ async function bootstrapServer() {
         : 'ar') as Locale,
       acceptedPrivacy: Boolean(body.acceptedPrivacy),
     };
+
+    if (input.email === getPlatformOwnerEmail()) {
+      res.status(403).json({
+        error: 'The Platform Owner email is reserved and cannot be claimed via public registration.',
+      });
+      return;
+    }
 
     const errors = validateRegistrationForm(input);
     if (Object.keys(errors).length > 0) {
@@ -591,8 +939,11 @@ async function bootstrapServer() {
         createdAt: new Date().toISOString(),
       };
 
+      const registerToken = signInData.session?.access_token || signSessionToken(profile);
+      setSessionCookie(req, res, registerToken);
       res.status(201).json({
-        token: signInData.session?.access_token || signSessionToken(profile),
+        token: registerToken,
+        refreshToken: signInData.session?.refresh_token,
         user: profile,
       });
       return;
@@ -631,92 +982,270 @@ async function bootstrapServer() {
       summary: `Registered ${profile.role} account from ${profile.wilaya || profile.country}.`,
     });
 
+    const token = signSessionToken(profile);
+    setSessionCookie(req, res, token);
     res.status(201).json({
-      token: signSessionToken(profile),
+      token,
       user: profile,
     });
   });
 
   // 6. Login
   app.post('/api/auth/login', async (req, res) => {
-    const email = String(req.body?.email || '').trim().toLowerCase();
-    const password = String(req.body?.password || '');
+    try {
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const password = String(req.body?.password || '');
 
-    const errors = validateLoginForm(email, password);
-    if (Object.keys(errors).length > 0) {
-      res.status(400).json({ error: 'Validation failed', errors });
-      return;
-    }
-
-    const supabaseAnon = createServerSupabaseAnon();
-    const supabaseAdmin = createServerSupabaseAdmin();
-    if (supabaseAnon && supabaseAdmin) {
-      const { data, error } = await supabaseAnon.auth.signInWithPassword({ email, password });
-      if (error || !data.user || !data.session) {
-        res.status(401).json({ error: 'Invalid email or password.' });
+      const errors = validateLoginForm(email, password);
+      if (Object.keys(errors).length > 0) {
+        res.status(400).json({ error: 'Validation failed', errors });
         return;
       }
 
-      const { data: profileRow } = await supabaseAdmin
-        .from('profiles')
-        .select('role, full_name, wilaya, country, preferred_locale, organizer_approved, account_status, created_at')
-        .eq('id', data.user.id)
-        .single();
+      const supabaseAnon = createServerSupabaseAnon();
+      const supabaseAdmin = createServerSupabaseAdmin();
+      if (supabaseAnon) {
+        let signInResult: Awaited<ReturnType<typeof supabaseAnon.auth.signInWithPassword>>;
+        try {
+          signInResult = await supabaseAnon.auth.signInWithPassword({ email, password });
+        } catch (err) {
+          console.error('Supabase login connection failure:', err);
+          res.status(503).json({
+            error:
+              'Unable to reach the Supabase authentication service. Please check your internet connection and Supabase configuration.',
+          });
+          return;
+        }
 
-      const profile: UserProfile = {
-        id: data.user.id,
-        email,
-        role: (profileRow?.role as UserRole) || 'donor',
-        fullName: profileRow?.full_name || email,
-        wilaya: profileRow?.wilaya || null,
-        country: profileRow?.country || 'Algeria',
-        preferredLocale: (profileRow?.preferred_locale as Locale) || 'ar',
-        organizerApproved: Boolean(profileRow?.organizer_approved),
-        accountStatus: (profileRow?.account_status as AccountStatus) || 'active',
-        createdAt: profileRow?.created_at || new Date().toISOString(),
-      };
+        const { data, error } = signInResult;
+        if (error) {
+          const msg = error.message || '';
+          const status = Number((error as { status?: number }).status || 0);
+          if (status >= 500 || /fetch|network|timeout|enotfound|econnrefused|econnreset/i.test(msg)) {
+            res.status(503).json({
+              error:
+                'Supabase authentication service is temporarily unavailable or unreachable. Please verify your Supabase URL and try again.',
+            });
+            return;
+          }
+          if (/email not confirmed/i.test(msg)) {
+            res.status(403).json({
+              error: 'Please confirm your email address before signing in.',
+            });
+            return;
+          }
+          res.status(401).json({ error: 'Invalid email or password.' });
+          return;
+        }
 
-      res.json({ token: data.session.access_token, user: profile });
-      return;
+        if (!data.user || !data.session) {
+          res.status(401).json({ error: 'Invalid email or password.' });
+          return;
+        }
+
+        let profileRow: Record<string, unknown> | null = null;
+        let adminRoleRow: Record<string, unknown> | null = null;
+        if (supabaseAdmin) {
+          const [profRes, adminRes] = await Promise.all([
+            supabaseAdmin
+              .from('profiles')
+              .select('role, full_name, wilaya, country, preferred_locale, organizer_approved, account_status, created_at')
+              .eq('id', data.user.id)
+              .maybeSingle(),
+            supabaseAdmin
+              .from('admin_roles')
+              .select('*')
+              .or(`user_id.eq.${data.user.id},email.eq.${email}`)
+              .maybeSingle(),
+          ]);
+          profileRow = profRes.data;
+          adminRoleRow = adminRes.data;
+        }
+
+        if (profileRow?.account_status === 'suspended') {
+          res.status(403).json({ error: 'This account has been suspended by an administrator.' });
+          return;
+        }
+        if (adminRoleRow && adminRoleRow.is_active === false) {
+          res.status(403).json({ error: 'This administrator account has been deactivated by the Super Admin.' });
+          return;
+        }
+
+        const ownerEmail = getPlatformOwnerEmail();
+        const isOwner = email === ownerEmail;
+        const meta = (data.user.user_metadata || {}) as Record<string, unknown>;
+        let resolvedRole: UserRole = (profileRow?.role as UserRole) || 'donor';
+        let adminPermissions: AdminPermission[] | undefined;
+        let isPlatformOwner = false;
+
+        if (isOwner) {
+          resolvedRole = 'super_admin';
+          adminPermissions = [...ALL_ADMIN_PERMISSIONS];
+          isPlatformOwner = true;
+        } else if (adminRoleRow && adminRoleRow.is_active) {
+          resolvedRole = (
+            adminRoleRow.admin_role === 'super_admin' ? 'admin' : adminRoleRow.admin_role
+          ) as AdminStaffRole;
+          adminPermissions = sanitizePermissionsForRole(
+            resolvedRole === 'moderator' ? 'moderator' : 'admin',
+            Array.isArray(adminRoleRow.permissions) ? (adminRoleRow.permissions as string[]) : undefined
+          );
+        } else if (resolvedRole === 'super_admin') {
+          resolvedRole = 'donor';
+        }
+
+        const profile: UserProfile = {
+          id: data.user.id,
+          email,
+          role: resolvedRole,
+          adminPermissions,
+          isPlatformOwner,
+          fullName: String(profileRow?.full_name || meta.full_name || email),
+          wilaya: profileRow?.wilaya ? String(profileRow.wilaya) : null,
+          country: String(profileRow?.country || 'Algeria'),
+          preferredLocale: (profileRow?.preferred_locale as Locale) || 'ar',
+          organizerApproved: Boolean(profileRow?.organizer_approved),
+          accountStatus: (profileRow?.account_status as AccountStatus) || 'active',
+          createdAt: String(profileRow?.created_at || data.user.created_at || new Date().toISOString()),
+        };
+
+        setSessionCookie(req, res, data.session.access_token);
+        res.json({
+          token: data.session.access_token,
+          refreshToken: data.session.refresh_token,
+          user: profile,
+        });
+        return;
+      }
+
+      const stored = findUserByEmail(email);
+      if (!stored || !verifyPassword(password, stored.passwordHash)) {
+        res.status(401).json({ error: 'Invalid email or password.' });
+        return;
+      }
+      if (stored.profile.accountStatus === 'suspended') {
+        res.status(403).json({ error: 'This account has been suspended by an administrator.' });
+        return;
+      }
+      if (isStaffRole(stored.profile.role)) {
+        const adminRow = findAdminRoleByEmailOrUserId(stored.profile.email, stored.profile.id);
+        if (adminRow && !adminRow.isActive) {
+          res.status(403).json({ error: 'This administrator account has been deactivated by the Super Admin.' });
+          return;
+        }
+        touchAdminActivity(stored.profile.email);
+      }
+
+      const token = signSessionToken(stored.profile);
+      setSessionCookie(req, res, token);
+      res.json({
+        token,
+        user: stored.profile,
+      });
+    } catch (err) {
+      console.error('Unexpected login error:', err);
+      res.status(500).json({ error: 'Unable to complete sign-in right now. Please try again.' });
     }
+  });
 
-    const stored = findUserByEmail(email);
-    if (!stored || !verifyPassword(password, stored.passwordHash)) {
-      res.status(401).json({ error: 'Invalid email or password.' });
-      return;
-    }
-    if (stored.profile.accountStatus === 'suspended') {
-      res.status(403).json({ error: 'This account has been suspended by an administrator.' });
-      return;
-    }
-
+  // 6b. First-Run Platform Owner Claim & Setup (Local Preview / Non-Supabase mode only, locked once claimed)
+  app.get('/api/auth/owner-setup-status', (_req, res) => {
+    const supabaseConfigured = isServerSupabaseConfigured() || isServerSupabaseAnonConfigured();
+    const claimed = isOwnerPasswordClaimed();
     res.json({
-      token: signSessionToken(stored.profile),
-      user: stored.profile,
+      supabaseConfigured,
+      ownerClaimed: claimed,
+      requiresSetupPasscode: Boolean(process.env.PLATFORM_OWNER_PASSCODE),
+      ownerEmailHint: !supabaseConfigured && !claimed ? getPlatformOwnerEmail() : undefined,
+    });
+  });
+
+  app.post('/api/auth/owner-setup', (req, res) => {
+    if (isServerSupabaseConfigured() || isServerSupabaseAnonConfigured()) {
+      res.status(403).json({ error: 'Owner password setup is handled by Supabase Auth in production mode.' });
+      return;
+    }
+    if (isOwnerPasswordClaimed()) {
+      res.status(409).json({ error: 'Platform Owner credentials have already been claimed.' });
+      return;
+    }
+
+    const email = normalizeEmail(String(req.body?.email || ''));
+    const password = String(req.body?.password || '');
+    const fullName = String(req.body?.fullName || '').trim();
+    const setupPasscode = String(req.body?.setupPasscode || '');
+
+    if (email !== getPlatformOwnerEmail()) {
+      res.status(403).json({ error: 'Only the designated Platform Owner email may claim Super Admin ownership.' });
+      return;
+    }
+    if (process.env.PLATFORM_OWNER_PASSCODE && setupPasscode !== process.env.PLATFORM_OWNER_PASSCODE) {
+      res.status(403).json({ error: 'Invalid owner setup passcode.' });
+      return;
+    }
+    if (password.length < 8) {
+      res.status(400).json({ error: 'Owner password must be at least 8 characters.' });
+      return;
+    }
+
+    const ownerProfile = claimPlatformOwnerPassword(hashPassword(password), fullName);
+    touchAdminActivity(ownerProfile.email);
+    addAuditLog({
+      actorEmail: ownerProfile.email,
+      action: 'PLATFORM_OWNER_INITIALIZED',
+      entityType: 'admin_role',
+      summary: 'Platform Owner (Super Administrator) initialized server credentials.',
+    });
+
+    const token = signSessionToken(ownerProfile);
+    setSessionCookie(req, res, token);
+    res.status(201).json({
+      token,
+      user: ownerProfile,
     });
   });
 
   // 7. Preview Session Switcher (strictly disabled when Supabase production mode is active)
   app.post('/api/auth/preview-session', (req, res) => {
-    if (isServerSupabaseConfigured()) {
+    if (isServerSupabaseConfigured() || isServerSupabaseAnonConfigured()) {
       res.status(403).json({ error: 'Preview sessions are disabled in production Supabase mode.' });
       return;
     }
 
     const roleInput = req.body?.role;
     const role: UserRole =
+      roleInput === 'super_admin' ||
       roleInput === 'admin' ||
+      roleInput === 'moderator' ||
       roleInput === 'beneficiary' ||
       roleInput === 'organizer' ||
       roleInput === 'donor'
         ? roleInput
         : 'donor';
 
-    const names: Record<UserRole, string> = {
+    if (role === 'super_admin') {
+      const ownerEmail = getPlatformOwnerEmail();
+      const ownerRecord = findUserByEmail(ownerEmail);
+      if (!ownerRecord) {
+        res.status(500).json({ error: 'Platform owner profile not bootstrapped.' });
+        return;
+      }
+      touchAdminActivity(ownerEmail);
+      const token = signSessionToken(ownerRecord.profile);
+      setSessionCookie(req, res, token);
+      res.json({
+        token,
+        user: ownerRecord.profile,
+      });
+      return;
+    }
+
+    const names: Record<Exclude<UserRole, 'super_admin'>, string> = {
       donor: 'Karim Mansouri (Donor Preview)',
       beneficiary: 'Household Representative (Beneficiary Preview)',
       organizer: 'Association Al-Amal (Verified Organizer Preview)',
-      admin: 'Regional Governance Reviewer (Admin Preview)',
+      moderator: 'Document Reviewer (Moderator Preview)',
+      admin: 'Delegated Operations Admin (Admin Preview)',
     };
 
     const previewId = `preview-${role}-001`;
@@ -724,7 +1253,6 @@ async function bootstrapServer() {
     let profile = findUserById(previewId);
 
     if (!profile) {
-      // Persist preview user row cleanly in SQLite so profile updates/notifications/campaigns FK work
       profile = createUser({
         id: previewId,
         email: previewEmail,
@@ -735,30 +1263,175 @@ async function bootstrapServer() {
         country: 'Algeria',
         preferredLocale: 'ar',
       });
-      if (role === 'organizer') {
+      if (role === 'organizer' || role === 'admin' || role === 'moderator') {
         profile = adminUpdateUser(previewId, { organizerApproved: true, accountStatus: 'active' })!;
       }
     }
 
+    if (isStaffRole(role)) {
+      ensurePreviewAdminRole(profile);
+      profile = findUserById(previewId) || profile;
+      const adminRow = findAdminRoleByEmailOrUserId(profile.email, profile.id);
+      if (adminRow && !adminRow.isActive) {
+        res.status(403).json({ error: 'Preview administrator account is currently deactivated.' });
+        return;
+      }
+      touchAdminActivity(profile.email);
+    }
+
+    const token = signSessionToken(profile);
+    setSessionCookie(req, res, token);
     res.json({
-      token: signSessionToken(profile),
+      token,
       user: profile,
     });
   });
 
-  // 8. Current session check & profile update
+  // 7b. Administrator Invitation Validation & Authenticated Acceptance
+  app.get('/api/auth/admin-invite/validate', (req, res) => {
+    const rawToken = String(req.query.token || '').trim();
+    if (!rawToken) {
+      res.status(400).json({ error: 'Invitation token is required.' });
+      return;
+    }
+    const invite = findAdminInvitationByTokenHash(hashInviteToken(rawToken));
+    if (!invite) {
+      res.status(404).json({ error: 'Invitation not found or invalid.' });
+      return;
+    }
+    const existing = findUserByEmail(invite.email);
+    res.json({
+      invitation: {
+        id: invite.id,
+        email: invite.email,
+        fullName: invite.fullName,
+        assignedRole: invite.assignedRole,
+        permissions: invite.permissions,
+        status: invite.status,
+        invitedByEmail: invite.invitedByEmail,
+        expiresAt: invite.expiresAt,
+      },
+      hasExistingAccount: Boolean(existing),
+    });
+  });
+
+  app.post('/api/auth/admin-invite/accept', async (req: AuthenticatedRequest, res) => {
+    const rawToken = String(req.body?.token || '').trim();
+    const password = String(req.body?.password || '');
+    const fullName = String(req.body?.fullName || '').trim();
+
+    if (!rawToken) {
+      res.status(400).json({ error: 'Invitation token is required.' });
+      return;
+    }
+
+    const invite = findAdminInvitationByTokenHash(hashInviteToken(rawToken));
+    if (!invite) {
+      res.status(404).json({ error: 'Invitation not found or invalid.' });
+      return;
+    }
+    if (invite.status !== 'pending') {
+      res.status(409).json({ error: `This invitation is ${invite.status} and cannot be used.` });
+      return;
+    }
+
+    const activeSession = await resolveSession(req);
+    let targetUser: UserProfile | null = null;
+
+    if (activeSession) {
+      if (normalizeEmail(activeSession.email) !== normalizeEmail(invite.email)) {
+        res.status(403).json({
+          error: 'You are signed in with a different email address than the invitation.',
+        });
+        return;
+      }
+      targetUser = findUserById(activeSession.userId);
+    } else {
+      const existing = findUserByEmail(invite.email);
+      if (existing) {
+        if (!password || !verifyPassword(password, existing.passwordHash)) {
+          res.status(401).json({
+            error: 'Please enter your valid account password to authenticate and accept this invitation.',
+          });
+          return;
+        }
+        targetUser = existing.profile;
+      } else {
+        if (password.length < 8) {
+          res.status(400).json({ error: 'Choose a password of at least 8 characters to activate your account.' });
+          return;
+        }
+        const safeName = fullName.length >= 2 ? fullName : invite.fullName;
+        targetUser = createUser({
+          id: crypto.randomUUID(),
+          email: invite.email,
+          passwordHash: hashPassword(password),
+          role: invite.assignedRole,
+          fullName: safeName,
+          wilaya: 'Algiers',
+          country: 'Algeria',
+          preferredLocale: 'ar',
+        });
+      }
+    }
+
+    if (!targetUser) {
+      res.status(500).json({ error: 'Unable to authenticate invited administrator account.' });
+      return;
+    }
+
+    const activatedRole = acceptAdminInvitationForUser({
+      invitationId: invite.id,
+      userId: targetUser.id,
+      email: invite.email,
+      fullName: fullName.length >= 2 ? fullName : targetUser.fullName || invite.fullName,
+    });
+
+    if (!activatedRole) {
+      res.status(409).json({ error: 'Unable to accept administrator invitation.' });
+      return;
+    }
+
+    const updatedUser = findUserById(targetUser.id)!;
+    addAuditLog({
+      actorEmail: updatedUser.email,
+      action: 'ADMIN_INVITE_ACCEPTED',
+      entityType: 'admin_role',
+      summary: `${updatedUser.email} accepted invitation and activated ${activatedRole.adminRole} access.`,
+    });
+
+    const token = signSessionToken(updatedUser);
+    setSessionCookie(req, res, token);
+    res.json({
+      token,
+      user: updatedUser,
+      adminRole: activatedRole,
+    });
+  });
+
+  // 8. Current session check, logout, & profile update
+  app.post('/api/auth/logout', (req, res) => {
+    clearSessionCookie(req, res);
+    res.json({ ok: true });
+  });
+
   app.get('/api/auth/session', async (req, res) => {
+    const extracted = extractRequestToken(req);
     const session = await resolveSession(req);
-    if (!session) {
-      res.status(401).json({ user: null });
+    if (!session || !extracted) {
+      res.status(200).json({ authenticated: false, token: null, user: null });
       return;
     }
     const dbUser = findUserById(session.userId);
     res.json({
+      authenticated: true,
+      token: extracted.token,
       user: dbUser || {
         id: session.userId,
         email: session.email,
         role: session.role,
+        adminPermissions: session.adminPermissions,
+        isPlatformOwner: session.isPlatformOwner,
         fullName: session.fullName,
         wilaya: session.wilaya,
         country: session.country,
@@ -806,7 +1479,7 @@ async function bootstrapServer() {
   // 9. Donations & Algeria Payment Architecture (Supports Demo Payment Mode + Supabase Persistence)
   app.post(
     '/api/pledges',
-    requireAuth(['donor', 'organizer', 'admin']),
+    requireAuth(['donor', 'organizer', 'moderator', 'admin', 'super_admin']),
     async (req: AuthenticatedRequest, res) => {
       const user = req.sessionUser!;
       const body = (req.body || {}) as Record<string, unknown>;
@@ -845,7 +1518,7 @@ async function bootstrapServer() {
       const message = body.message ? String(body.message).trim().slice(0, 280) : null;
 
       const targetCase = getCampaignById(caseId);
-      if (!targetCase || (targetCase.status !== 'verified' && targetCase.status !== 'funded')) {
+      if (!targetCase || !PUBLIC_CAMPAIGN_STATUSES.includes(targetCase.status)) {
         res.status(404).json({ error: 'Verified beneficiary campaign not found.' });
         return;
       }
@@ -1072,6 +1745,87 @@ async function bootstrapServer() {
     res.status(201).json({ ticket });
   });
 
+  // 11b. Public Visitor Feedback submission (no account required, write-only for visitors)
+  app.post('/api/feedback', async (req, res) => {
+    const clientIp = String(req.ip || req.socket.remoteAddress || 'unknown');
+    if (isFeedbackRateLimited(clientIp)) {
+      res.status(429).json({ error: 'Too many feedback submissions. Please try again later.' });
+      return;
+    }
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    const rawName = body.name !== undefined && body.name !== null ? String(body.name) : '';
+    const trimmedName = rawName.trim();
+    const rating = Number(body.rating);
+    const category = String(body.category || '') as FeedbackCategory;
+    const message = String(body.message || '').trim();
+
+    const errors = validateFeedbackInput({
+      name: trimmedName || null,
+      rating,
+      category,
+      message,
+    });
+    if (Object.keys(errors).length > 0) {
+      res.status(400).json({ error: 'Validation failed', errors });
+      return;
+    }
+
+    const safeName = trimmedName ? trimmedName.slice(0, FEEDBACK_NAME_MAX_LENGTH) : null;
+    const safeMessage = message.slice(0, FEEDBACK_MESSAGE_MAX_LENGTH);
+    const recordId = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+
+    const supabaseAnon = createServerSupabaseAnon();
+    const supabaseAdmin = createServerSupabaseAdmin();
+    if (supabaseAnon || supabaseAdmin) {
+      const supaClient = supabaseAnon || supabaseAdmin!;
+      const { error } = await supaClient.from('feedback').insert({
+        id: recordId,
+        name: safeName,
+        rating,
+        category,
+        message: safeMessage,
+        status: 'pending',
+        created_at: createdAt,
+      });
+      if (error) {
+        console.error('Supabase feedback insert failed:', error.message);
+        res.status(500).json({ error: 'Unable to store feedback securely.' });
+        return;
+      }
+
+      res.status(201).json({
+        feedback: {
+          id: recordId,
+          rating,
+          category,
+          status: 'pending' as FeedbackStatus,
+          createdAt,
+        },
+      });
+      return;
+    }
+
+    const created = createFeedback({
+      id: recordId,
+      name: safeName,
+      rating,
+      category,
+      message: safeMessage,
+    });
+
+    res.status(201).json({
+      feedback: {
+        id: created.id,
+        rating: created.rating,
+        category: created.category,
+        status: created.status,
+        createdAt: created.createdAt,
+      },
+    });
+  });
+
   // 12. Notifications
   app.get('/api/notifications', requireAuth(), (req: AuthenticatedRequest, res) => {
     res.json({ notifications: listNotificationsForUser(req.sessionUser!.userId) });
@@ -1083,7 +1837,7 @@ async function bootstrapServer() {
   });
 
   // 13. Campaign Creator (Organizer) Routes
-  app.post('/api/organizer/campaigns', requireAuth(['organizer', 'admin']), (req: AuthenticatedRequest, res) => {
+  app.post('/api/organizer/campaigns', requireAuth(['organizer', 'admin', 'super_admin']), (req: AuthenticatedRequest, res) => {
     const user = req.sessionUser!;
     if (user.role === 'organizer' && !user.organizerApproved) {
       res.status(403).json({
@@ -1129,7 +1883,7 @@ async function bootstrapServer() {
       summary,
       targetAmountDzd,
       documentCount: documentFilename ? 1 : 0,
-      organizerApproved: user.organizerApproved || user.role === 'admin',
+      organizerApproved: user.organizerApproved || isStaffRole(user.role),
     });
 
     const publicCode = generateAnonymizedCaseCode(category, getNextCampaignSequence());
@@ -1174,14 +1928,14 @@ async function bootstrapServer() {
     res.status(201).json({ campaign, preliminary });
   });
 
-  app.post('/api/organizer/campaigns/:id/updates', requireAuth(['organizer', 'admin']), (req: AuthenticatedRequest, res) => {
+  app.post('/api/organizer/campaigns/:id/updates', requireAuth(['organizer', 'admin', 'super_admin']), (req: AuthenticatedRequest, res) => {
     const user = req.sessionUser!;
     const campaign = getCampaignById(req.params.id);
     if (!campaign) {
       res.status(404).json({ error: 'Campaign not found.' });
       return;
     }
-    if (user.role !== 'admin' && campaign.organizerId !== user.userId) {
+    if (!hasAdminPermission(user, 'manage_campaigns') && campaign.organizerId !== user.userId) {
       res.status(403).json({ error: 'You may only post updates to your own campaigns.' });
       return;
     }
@@ -1275,9 +2029,11 @@ async function bootstrapServer() {
 
     if (user.role === 'beneficiary') {
       const requests = listAssistanceRequestsByUser(user.userId);
+      const transfers = listTransfersForBeneficiary(user.userId);
       res.json({
         role: 'beneficiary',
         requests,
+        transfers,
         notifications,
       });
       return;
@@ -1297,29 +2053,60 @@ async function bootstrapServer() {
       return;
     }
 
-    // Admin role
-    const allCampaigns = listAllCampaigns();
+    // Staff role (super_admin, admin, moderator) — scoped strictly by server-side RBAC permissions
+    if (!isStaffRole(user.role)) {
+      res.status(403).json({ error: 'Unsupported role.' });
+      return;
+    }
+
+    touchAdminActivity(user.email);
+    const canCampaigns = hasAdminPermission(user, 'manage_campaigns');
+    const canRequests = hasAdminPermission(user, 'review_requests');
+    const canUsers = hasAdminPermission(user, 'manage_users');
+    const canReports = hasAdminPermission(user, 'report_suspicious_activity');
+    const canFinance = hasAdminPermission(user, 'manage_donations_transactions');
+    const canManageAdmins =
+      user.role === 'super_admin' &&
+      normalizeEmail(user.email) === getPlatformOwnerEmail() &&
+      Boolean(user.isPlatformOwner);
+
+    const allCampaigns = canCampaigns || canReports ? listAllCampaigns() : [];
     const campaignsWithDocs = allCampaigns.map((c) => ({
       ...c,
-      documents: listCampaignDocuments(c.id),
+      documents: hasAdminPermission(user, 'verify_documents') ? listCampaignDocuments(c.id) : [],
     }));
 
+    const adminRoles = canManageAdmins ? listAdminRoles() : undefined;
+    const adminInvitations = canManageAdmins ? listAdminInvitations() : undefined;
+
     res.json({
-      role: 'admin',
+      role: user.role,
+      permissions: resolveEffectivePermissions(user.role, user.adminPermissions),
+      isPlatformOwner: canManageAdmins,
       stats: getPlatformImpactStats(),
-      reviewQueue: listAssistanceRequestsForAdmin(),
+      reviewQueue: canRequests ? listAssistanceRequestsForAdmin() : [],
       campaigns: campaignsWithDocs,
-      users: listAllUsers(),
-      fraudReports: listFraudReports(),
-      donations: listAllDonations(),
-      auditLogs: listAuditLogs(40),
+      users: canUsers ? listAllUsers() : [],
+      fraudReports: canReports ? listFraudReports() : [],
+      donations: canFinance ? listAllDonations() : [],
+      transfers: canFinance ? listBeneficiaryTransfers() : [],
+      auditLogs: canManageAdmins || user.role === 'admin' ? listAuditLogs(50) : [],
+      adminManagement: canManageAdmins
+        ? {
+            totalAdmins: adminRoles!.length,
+            activeAdmins: adminRoles!.filter((a) => a.isActive).length,
+            pendingInvitations: adminInvitations!.filter((i) => i.status === 'pending').length,
+            admins: adminRoles,
+            invitations: adminInvitations,
+          }
+        : undefined,
       notifications,
-      verifiedCaseCount: allCampaigns.filter((c) => c.status === 'verified' || c.status === 'funded').length,
+      verifiedCaseCount: allCampaigns.filter((c) => PUBLIC_CAMPAIGN_STATUSES.includes(c.status)).length,
     });
   });
 
-  // 15. Admin Verification & Management Routes
-  app.post('/api/admin/requests/:id/verify', requireAuth(['admin']), (req: AuthenticatedRequest, res) => {
+  // 15. Admin Verification & Management Routes (Strict Permission Enforcement)
+  app.post('/api/admin/requests/:id/verify', requirePermission('approve_reject_requests'), (req: AuthenticatedRequest, res) => {
     const user = req.sessionUser!;
     const reqId = req.params.id;
     const allRequests = listAssistanceRequestsForAdmin();
@@ -1359,7 +2146,7 @@ async function bootstrapServer() {
     res.json({ verifiedCase: result.verifiedCase, requestStatus: 'verified' });
   });
 
-  app.post('/api/admin/requests/:id/reject', requireAuth(['admin']), (req: AuthenticatedRequest, res) => {
+  app.post('/api/admin/requests/:id/reject', requirePermission('approve_reject_requests'), (req: AuthenticatedRequest, res) => {
     const user = req.sessionUser!;
     const rejected = rejectAssistanceRequest(req.params.id);
     if (!rejected) {
@@ -1383,7 +2170,7 @@ async function bootstrapServer() {
     res.json({ requestStatus: 'rejected', request: rejected });
   });
 
-  app.post('/api/admin/campaigns/:id/decision', requireAuth(['admin']), (req: AuthenticatedRequest, res) => {
+  app.post('/api/admin/campaigns/:id/decision', requirePermission('manage_campaigns'), (req: AuthenticatedRequest, res) => {
     const user = req.sessionUser!;
     const campaign = getCampaignById(req.params.id);
     if (!campaign) {
@@ -1424,7 +2211,7 @@ async function bootstrapServer() {
     res.json({ campaign: updated });
   });
 
-  app.delete('/api/admin/campaigns/:id', requireAuth(['admin']), (req: AuthenticatedRequest, res) => {
+  app.delete('/api/admin/campaigns/:id', requirePermission('manage_campaigns'), (req: AuthenticatedRequest, res) => {
     const user = req.sessionUser!;
     const campaign = getCampaignById(req.params.id);
     if (!campaign) {
@@ -1451,9 +2238,29 @@ async function bootstrapServer() {
     res.json({ ok: true, id: campaign.id });
   });
 
-  app.patch('/api/admin/users/:id', requireAuth(['admin']), (req: AuthenticatedRequest, res) => {
+  app.patch('/api/admin/users/:id', requirePermission('manage_users'), (req: AuthenticatedRequest, res) => {
     const adminUser = req.sessionUser!;
     const targetId = req.params.id;
+    const targetUser = findUserById(targetId);
+    if (!targetUser) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+
+    // Strict RBAC guard: cannot alter staff/Super Admin accounts or escalate roles through standard user management
+    if (isStaffRole(targetUser.role) || normalizeEmail(targetUser.email) === getPlatformOwnerEmail()) {
+      res.status(403).json({
+        error: 'Administrator and Super Administrator accounts can only be managed by the Platform Owner in Manage Administrators.',
+      });
+      return;
+    }
+    if (req.body?.role !== undefined) {
+      res.status(403).json({
+        error: 'User role promotion is not permitted through standard user management.',
+      });
+      return;
+    }
+
     const organizerApproved =
       req.body?.organizerApproved !== undefined ? Boolean(req.body.organizerApproved) : undefined;
     const accountStatus = req.body?.accountStatus as AccountStatus | undefined;
@@ -1481,7 +2288,7 @@ async function bootstrapServer() {
     res.json({ user: updated });
   });
 
-  app.patch('/api/admin/reports/:id', requireAuth(['admin']), (req: AuthenticatedRequest, res) => {
+  app.patch('/api/admin/reports/:id', requirePermission('report_suspicious_activity'), (req: AuthenticatedRequest, res) => {
     const adminUser = req.sessionUser!;
     const nextStatus = String(req.body?.status || '') as 'open' | 'investigating' | 'resolved' | 'dismissed';
     if (!['open', 'investigating', 'resolved', 'dismissed'].includes(nextStatus)) {
@@ -1498,15 +2305,641 @@ async function bootstrapServer() {
     res.json({ ok: true });
   });
 
+  // 15b. Super Administrator Exclusive Management Routes (Platform Owner ONLY)
+  app.get('/api/admin/manage/overview', requireSuperAdmin(), (_req: AuthenticatedRequest, res) => {
+    const admins = listAdminRoles();
+    const invitations = listAdminInvitations();
+    const activityHistory = listAuditLogs(60);
+
+    res.json({
+      stats: {
+        totalAdmins: admins.length,
+        activeAdmins: admins.filter((a) => a.isActive).length,
+        pendingInvitations: invitations.filter((i) => i.status === 'pending').length,
+      },
+      admins,
+      invitations,
+      activityHistory,
+    });
+  });
+
+  app.post('/api/admin/manage/invitations', requireSuperAdmin(), async (req: AuthenticatedRequest, res) => {
+    const superAdmin = req.sessionUser!;
+    const email = normalizeEmail(String(req.body?.email || ''));
+    const fullName = String(req.body?.fullName || email.split('@')[0] || 'Invited Admin').trim();
+    const assignedRoleInput = String(req.body?.assignedRole || 'admin');
+
+    if (!isValidEmail(email)) {
+      res.status(400).json({ error: 'Please provide a valid administrator email address.' });
+      return;
+    }
+    if (email === getPlatformOwnerEmail()) {
+      res.status(400).json({ error: 'Cannot invite the Platform Owner account.' });
+      return;
+    }
+    if (assignedRoleInput === 'super_admin') {
+      res.status(403).json({
+        error: 'The Super Administrator role cannot be assigned or transferred through the dashboard.',
+      });
+      return;
+    }
+    if (assignedRoleInput !== 'admin' && assignedRoleInput !== 'moderator') {
+      res.status(400).json({ error: 'Assigned role must be admin or moderator.' });
+      return;
+    }
+
+    const existingAdmin = findAdminRoleByEmailOrUserId(email);
+    if (existingAdmin) {
+      res.status(409).json({ error: 'An administrator entry for this email already exists.' });
+      return;
+    }
+
+    const assignedRole = assignedRoleInput as 'admin' | 'moderator';
+    const permissions = sanitizePermissionsForRole(assignedRole, req.body?.permissions);
+    const rawToken = crypto.randomBytes(24).toString('base64url');
+    const tokenHash = hashInviteToken(rawToken);
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+    const invitation = createAdminInvitation({
+      email,
+      fullName,
+      assignedRole,
+      permissions,
+      tokenHash,
+      invitedByUserId: superAdmin.userId,
+      invitedByEmail: superAdmin.email,
+      expiresAt,
+    });
+
+    const supabaseAdmin = createServerSupabaseAdmin();
+    if (supabaseAdmin) {
+      try {
+        await supabaseAdmin.from('admin_invitations').insert({
+          id: invitation.id,
+          email: invitation.email,
+          full_name: invitation.fullName,
+          assigned_role: invitation.assignedRole,
+          permissions: invitation.permissions,
+          token_hash: tokenHash,
+          status: 'pending',
+          invited_by_email: superAdmin.email,
+          expires_at: invitation.expiresAt,
+        });
+      } catch (err) {
+        console.error('Supabase admin invitation sync fallback:', err);
+      }
+    }
+
+    addAuditLog({
+      actorEmail: superAdmin.email,
+      action: 'ADMIN_INVITATION_SENT',
+      entityType: 'admin_invitation',
+      summary: `Invited ${email} as ${assignedRole} (${permissions.length} permissions).`,
+    });
+
+    res.status(201).json({
+      invitation,
+      acceptPath: `/accept-admin-invite?token=${rawToken}`,
+    });
+  });
+
+  app.delete('/api/admin/manage/invitations/:id', requireSuperAdmin(), (req: AuthenticatedRequest, res) => {
+    const superAdmin = req.sessionUser!;
+    const ok = revokeAdminInvitation(req.params.id);
+    if (!ok) {
+      res.status(404).json({ error: 'Pending invitation not found.' });
+      return;
+    }
+    addAuditLog({
+      actorEmail: superAdmin.email,
+      action: 'ADMIN_INVITE_REVOKED',
+      entityType: 'admin_invitation',
+      summary: `Revoked pending administrator invitation ${req.params.id.slice(0, 8)}.`,
+    });
+    res.json({ ok: true });
+  });
+
+  app.patch('/api/admin/manage/admins/:id', requireSuperAdmin(), (req: AuthenticatedRequest, res) => {
+    const superAdmin = req.sessionUser!;
+    const target = findAdminRoleById(req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'Administrator account not found.' });
+      return;
+    }
+
+    const requestedNewRole =
+      req.body?.adminRole !== undefined ? String(req.body.adminRole) : undefined;
+    const guard = validateAdminMutationGuard({
+      actorEmail: superAdmin.email,
+      actorRole: superAdmin.role,
+      targetEmail: target.email,
+      targetIsPlatformOwner: target.isPlatformOwner,
+      targetCurrentRole: target.adminRole,
+      requestedNewRole,
+      ownerEmail: getPlatformOwnerEmail(),
+    });
+    if (!guard.allowed) {
+      res.status(403).json({ error: guard.error });
+      return;
+    }
+
+    const nextRole = (requestedNewRole || target.adminRole) as 'admin' | 'moderator';
+    const nextPermissions =
+      req.body?.permissions !== undefined
+        ? sanitizePermissionsForRole(nextRole, req.body.permissions)
+        : sanitizePermissionsForRole(nextRole, target.permissions);
+    const nextActive =
+      req.body?.isActive !== undefined ? Boolean(req.body.isActive) : target.isActive;
+
+    const updated = updateAdminRoleRecord(target.id, {
+      adminRole: nextRole,
+      permissions: nextPermissions,
+      isActive: nextActive,
+    });
+    if (!updated) {
+      res.status(403).json({ error: 'Protected Super Administrator record cannot be modified.' });
+      return;
+    }
+
+    addAuditLog({
+      actorEmail: superAdmin.email,
+      action: 'ADMIN_ROLE_UPDATED',
+      entityType: 'admin_role',
+      summary: `Updated ${updated.email} -> role=${updated.adminRole}, active=${updated.isActive}, permissions=${updated.permissions.length}.`,
+    });
+
+    res.json({ admin: updated });
+  });
+
+  app.delete('/api/admin/manage/admins/:id', requireSuperAdmin(), (req: AuthenticatedRequest, res) => {
+    const superAdmin = req.sessionUser!;
+    const target = findAdminRoleById(req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'Administrator account not found.' });
+      return;
+    }
+
+    const guard = validateAdminMutationGuard({
+      actorEmail: superAdmin.email,
+      actorRole: superAdmin.role,
+      targetEmail: target.email,
+      targetIsPlatformOwner: target.isPlatformOwner,
+      targetCurrentRole: target.adminRole,
+      ownerEmail: getPlatformOwnerEmail(),
+    });
+    if (!guard.allowed) {
+      res.status(403).json({ error: guard.error });
+      return;
+    }
+
+    const removed = removeAdminRoleRecord(target.id);
+    if (!removed) {
+      res.status(403).json({ error: 'Protected Super Administrator account cannot be removed.' });
+      return;
+    }
+
+    addAuditLog({
+      actorEmail: superAdmin.email,
+      action: 'ADMIN_REMOVED',
+      entityType: 'admin_role',
+      summary: `Removed administrator privileges for ${removed.email}.`,
+    });
+
+    res.json({ ok: true, id: removed.id });
+  });
+
+  // 16. Admin Feedback Management Routes (requires manage_feedback permission)
+  app.get('/api/admin/feedback', requirePermission('manage_feedback'), async (_req: AuthenticatedRequest, res) => {
+    const supabaseAdmin = createServerSupabaseAdmin();
+    if (supabaseAdmin) {
+      const { data, error } = await supabaseAdmin
+        .from('feedback')
+        .select('id, name, rating, category, message, created_at, status')
+        .order('created_at', { ascending: false })
+        .limit(500);
+      if (error) {
+        res.status(500).json({ error: 'Unable to load visitor feedback.' });
+        return;
+      }
+      const items: FeedbackRecord[] = (data || []).map((row: Record<string, unknown>) => ({
+        id: String(row.id),
+        name: row.name ? String(row.name) : null,
+        rating: Number(row.rating),
+        category: row.category as FeedbackCategory,
+        message: String(row.message),
+        createdAt: String(row.created_at),
+        status: (row.status as FeedbackStatus) || 'pending',
+      }));
+      res.json({ feedback: items });
+      return;
+    }
+
+    res.json({ feedback: listAllFeedback() });
+  });
+
+  app.patch('/api/admin/feedback/:id', requirePermission('manage_feedback'), async (req: AuthenticatedRequest, res) => {
+    const adminUser = req.sessionUser!;
+    const feedbackId = req.params.id;
+    const nextStatus = String(req.body?.status || '') as FeedbackStatus;
+    if (!ALLOWED_FEEDBACK_STATUSES.includes(nextStatus)) {
+      res.status(400).json({ error: 'Invalid feedback status.' });
+      return;
+    }
+
+    const supabaseAdmin = createServerSupabaseAdmin();
+    if (supabaseAdmin) {
+      const { data, error } = await supabaseAdmin
+        .from('feedback')
+        .update({ status: nextStatus })
+        .eq('id', feedbackId)
+        .select('id, name, rating, category, message, created_at, status')
+        .maybeSingle();
+      if (error) {
+        res.status(500).json({ error: 'Unable to update feedback status.' });
+        return;
+      }
+      if (!data) {
+        res.status(404).json({ error: 'Feedback not found.' });
+        return;
+      }
+      res.json({
+        feedback: {
+          id: String(data.id),
+          name: data.name ? String(data.name) : null,
+          rating: Number(data.rating),
+          category: data.category as FeedbackCategory,
+          message: String(data.message),
+          createdAt: String(data.created_at),
+          status: data.status as FeedbackStatus,
+        },
+      });
+      return;
+    }
+
+    const updated = updateFeedbackStatus(feedbackId, nextStatus);
+    if (!updated) {
+      res.status(404).json({ error: 'Feedback not found.' });
+      return;
+    }
+
+    addAuditLog({
+      actorEmail: adminUser.email,
+      action: 'FEEDBACK_STATUS_UPDATED',
+      entityType: 'feedback',
+      summary: `Marked visitor feedback ${feedbackId.slice(0, 8)} as ${nextStatus}.`,
+    });
+
+    res.json({ feedback: updated });
+  });
+
+  app.delete('/api/admin/feedback/:id', requirePermission('manage_feedback'), async (req: AuthenticatedRequest, res) => {
+    const adminUser = req.sessionUser!;
+    const feedbackId = req.params.id;
+
+    const supabaseAdmin = createServerSupabaseAdmin();
+    if (supabaseAdmin) {
+      const { data, error } = await supabaseAdmin
+        .from('feedback')
+        .delete()
+        .eq('id', feedbackId)
+        .select('id');
+      if (error) {
+        res.status(500).json({ error: 'Unable to delete feedback.' });
+        return;
+      }
+      if (!data || data.length === 0) {
+        res.status(404).json({ error: 'Feedback not found.' });
+        return;
+      }
+      res.json({ ok: true, id: feedbackId });
+      return;
+    }
+
+    const deleted = deleteFeedback(feedbackId);
+    if (!deleted) {
+      res.status(404).json({ error: 'Feedback not found.' });
+      return;
+    }
+
+    addAuditLog({
+      actorEmail: adminUser.email,
+      action: 'FEEDBACK_DELETED',
+      entityType: 'feedback',
+      summary: `Deleted inappropriate or resolved visitor feedback ${feedbackId.slice(0, 8)}.`,
+    });
+
+    res.json({ ok: true, id: feedbackId });
+  });
+
+  // 17. Direct Beneficiary Transfers (DEMO MODE Payouts) — requires manage_donations_transactions
+  app.get('/api/admin/transfers', requirePermission('manage_donations_transactions'), (_req: AuthenticatedRequest, res) => {
+    res.json({
+      transfers: listBeneficiaryTransfers(),
+      demoMode: true,
+      demoNotice: DEMO_TRANSFER_NOTICE,
+    });
+  });
+
+  app.post('/api/admin/transfers', requirePermission('manage_donations_transactions'), async (req: AuthenticatedRequest, res) => {
+    const adminUser = req.sessionUser!;
+    const body = (req.body || {}) as Record<string, unknown>;
+
+    const requestId = body.requestId ? String(body.requestId).trim() : null;
+    const campaignIdInput = body.campaignId ? String(body.campaignId).trim() : null;
+    const linkedRequest = requestId ? getPrivateRequestById(requestId) : null;
+    const linkedCampaign = campaignIdInput
+      ? getCampaignById(campaignIdInput)
+      : linkedRequest?.linkedCaseId
+        ? getCampaignById(linkedRequest.linkedCaseId)
+        : null;
+
+    if (requestId && !linkedRequest) {
+      res.status(404).json({ error: 'Assistance request not found.' });
+      return;
+    }
+    if (campaignIdInput && !linkedCampaign) {
+      res.status(404).json({ error: 'Campaign not found.' });
+      return;
+    }
+
+    const payoutMethod: PayoutMethod =
+      body.payoutMethod && ALLOWED_PAYOUT_METHODS.includes(body.payoutMethod as PayoutMethod)
+        ? (body.payoutMethod as PayoutMethod)
+        : linkedRequest?.payoutMethod || 'ccp';
+
+    const destinationAccountNumber = body.destinationAccountNumber
+      ? String(body.destinationAccountNumber).trim()
+      : linkedRequest?.rawPayoutAccountNumber || null;
+
+    const beneficiaryDisplayLabel = String(
+      body.beneficiaryDisplayLabel ||
+        linkedRequest?.applicantFullName ||
+        linkedCampaign?.publicCode ||
+        linkedRequest?.referenceTicket ||
+        ''
+    ).trim();
+
+    const amountDzd = Number(body.amountDzd);
+    const initialStatus: TransferStatus =
+      body.status === 'completed' || body.status === 'processing' ? body.status : 'pending';
+    const adminNotes = body.adminNotes ? String(body.adminNotes).trim().slice(0, 400) : null;
+
+    const validationErrors = validateBeneficiaryTransferInput({
+      amountDzd,
+      payoutMethod,
+      destinationAccountNumber: body.destinationAccountNumber ? destinationAccountNumber : undefined,
+      beneficiaryDisplayLabel,
+    });
+    if (Object.keys(validationErrors).length > 0) {
+      res.status(400).json({ error: 'Validation failed', errors: validationErrors });
+      return;
+    }
+
+    const maskedDestination = destinationAccountNumber
+      ? maskAccountNumber(destinationAccountNumber)
+      : linkedRequest?.maskedPayoutAccount || '•••• DEMO';
+
+    const transferId = crypto.randomUUID();
+    const year = new Date().getFullYear();
+    const hexRef = crypto.randomBytes(3).toString('hex').toUpperCase();
+    const referenceCode = `TRF-${year}-${hexRef}`;
+    const receiptReference = `RCPT-TRF-${year}-${hexRef}`;
+    const providerName =
+      payoutMethod === 'ccp'
+        ? 'Algérie Poste CCP Transfer (DEMO MODE)'
+        : 'Bank RIB Transfer (DEMO MODE)';
+
+    const supabaseAdmin = createServerSupabaseAdmin();
+    if (supabaseAdmin) {
+      try {
+        await supabaseAdmin.from('beneficiary_transfers').insert({
+          id: transferId,
+          reference_code: referenceCode,
+          request_id: linkedRequest?.id || null,
+          beneficiary_user_id: linkedRequest?.beneficiaryUserId || null,
+          beneficiary_display_label: beneficiaryDisplayLabel,
+          payout_method: payoutMethod,
+          masked_destination: maskedDestination,
+          amount_dzd: Math.round(amountDzd),
+          status: initialStatus,
+          is_demo: true,
+          provider_name: providerName,
+          receipt_reference: receiptReference,
+          admin_notes: adminNotes,
+          initiated_by: adminUser.userId,
+          completed_at: initialStatus === 'completed' ? new Date().toISOString() : null,
+        });
+      } catch (err) {
+        console.error('Supabase transfer insert fallback:', err);
+      }
+    }
+
+    const created = createBeneficiaryTransfer({
+      id: transferId,
+      referenceCode,
+      receiptReference,
+      requestId: linkedRequest?.id || null,
+      campaignId: linkedCampaign?.id || null,
+      campaignCode: linkedCampaign?.publicCode || null,
+      beneficiaryUserId: linkedRequest?.beneficiaryUserId || null,
+      beneficiaryDisplayLabel,
+      payoutMethod,
+      maskedDestination,
+      amountDzd,
+      status: initialStatus,
+      isDemo: true,
+      providerName,
+      adminNotes,
+      initiatedBy: adminUser.email,
+    });
+
+    if (linkedRequest?.beneficiaryUserId) {
+      addNotification({
+        userId: linkedRequest.beneficiaryUserId,
+        title: `Transfer ${referenceCode} (${initialStatus})`,
+        body: `${DEMO_TRANSFER_NOTICE} · ${Math.round(amountDzd)} DZD to ${maskedDestination}.`,
+        kind: 'verification',
+      });
+    }
+
+    addAuditLog({
+      actorEmail: adminUser.email,
+      action: 'BENEFICIARY_TRANSFER_CREATED',
+      entityType: 'beneficiary_transfer',
+      summary: `Initiated DEMO transfer ${referenceCode} (${Math.round(amountDzd)} DZD via ${payoutMethod} to ${maskedDestination}, status=${initialStatus}).`,
+    });
+
+    res.status(201).json({
+      transfer: created,
+      demoNotice: DEMO_TRANSFER_NOTICE,
+    });
+  });
+
+  app.patch('/api/admin/transfers/:id', requirePermission('manage_donations_transactions'), async (req: AuthenticatedRequest, res) => {
+    const adminUser = req.sessionUser!;
+    const transferId = req.params.id;
+    const nextStatus = String(req.body?.status || '') as TransferStatus;
+    const adminNotes =
+      req.body?.adminNotes !== undefined ? String(req.body.adminNotes).trim().slice(0, 400) : undefined;
+
+    if (!ALLOWED_TRANSFER_STATUSES.includes(nextStatus)) {
+      res.status(400).json({ error: 'Invalid transfer status.' });
+      return;
+    }
+
+    const updated = updateBeneficiaryTransferStatus(transferId, nextStatus, adminNotes);
+    if (!updated) {
+      res.status(404).json({ error: 'Transfer record not found.' });
+      return;
+    }
+
+    const supabaseAdmin = createServerSupabaseAdmin();
+    if (supabaseAdmin) {
+      try {
+        await supabaseAdmin
+          .from('beneficiary_transfers')
+          .update({
+            status: nextStatus,
+            admin_notes: updated.adminNotes,
+            completed_at: updated.completedAt,
+          })
+          .eq('id', transferId);
+      } catch (err) {
+        console.error('Supabase transfer status update fallback:', err);
+      }
+    }
+
+    if (updated.beneficiaryUserId && nextStatus === 'completed') {
+      addNotification({
+        userId: updated.beneficiaryUserId,
+        title: `Transfer Completed · ${updated.referenceCode}`,
+        body: `Your assistance transfer (${updated.amountDzd} DZD to ${updated.maskedDestination}) has been marked completed (DEMO MODE).`,
+        kind: 'verification',
+      });
+    }
+
+    addAuditLog({
+      actorEmail: adminUser.email,
+      action: `TRANSFER_${nextStatus.toUpperCase()}`,
+      entityType: 'beneficiary_transfer',
+      summary: `Updated DEMO transfer ${updated.referenceCode} to ${nextStatus} (${updated.maskedDestination}).`,
+    });
+
+    res.json({ transfer: updated, demoNotice: DEMO_TRANSFER_NOTICE });
+  });
+
+  // 18. Admin Transaction Reports Export (CSV / JSON, strict PII & formula-injection protection)
+  app.get('/api/admin/reports/export', requirePermission('manage_donations_transactions'), (req: AuthenticatedRequest, res) => {
+    const adminUser = req.sessionUser!;
+    const reportType = String(req.query.type || 'all');
+    const format = String(req.query.format || 'csv');
+
+    const donations = listAllDonations();
+    const transfers = listBeneficiaryTransfers();
+
+    addAuditLog({
+      actorEmail: adminUser.email,
+      action: 'TRANSACTION_REPORT_EXPORTED',
+      entityType: 'report',
+      summary: `Exported ${reportType} transaction report (${format.toUpperCase()}).`,
+    });
+
+    if (format === 'json') {
+      res.json({
+        generatedAt: new Date().toISOString(),
+        stats: getPlatformImpactStats(),
+        donations: reportType === 'transfers' ? [] : donations,
+        transfers: reportType === 'donations' ? [] : transfers,
+      });
+      return;
+    }
+
+    const header = [
+      'RecordType',
+      'Reference',
+      'TargetCode',
+      'Counterparty',
+      'MethodOrDestination',
+      'AmountDZD',
+      'Status',
+      'Mode',
+      'Date',
+    ].map(escapeCsvCell);
+
+    const rows: string[] = [header.join(',')];
+
+    if (reportType !== 'transfers') {
+      for (const d of donations) {
+        rows.push(
+          [
+            'DONATION',
+            d.receiptNumber,
+            d.caseCode,
+            d.isAnonymous ? 'Anonymous Donor' : d.donorDisplayName,
+            d.paymentMethod,
+            d.amountDzd,
+            d.status,
+            d.isDemo || d.paymentMode === 'demo' ? 'DEMO_MODE' : d.paymentMode || 'pledge',
+            d.createdAt,
+          ]
+            .map(escapeCsvCell)
+            .join(',')
+        );
+      }
+    }
+
+    if (reportType !== 'donations') {
+      for (const tr of transfers) {
+        rows.push(
+          [
+            'BENEFICIARY_TRANSFER',
+            tr.referenceCode,
+            tr.campaignCode || tr.requestId || 'DIRECT',
+            tr.beneficiaryDisplayLabel,
+            `${tr.payoutMethod.toUpperCase()} ${tr.maskedDestination}`,
+            tr.amountDzd,
+            tr.status,
+            tr.isDemo ? 'DEMO_MODE' : 'LIVE',
+            tr.completedAt || tr.createdAt,
+          ]
+            .map(escapeCsvCell)
+            .join(',')
+        );
+      }
+    }
+
+    const csvBody = '\uFEFF' + rows.join('\r\n');
+    const filename = `sadaqati-report-${reportType}-${new Date().toISOString().slice(0, 10)}.csv`;
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(csvBody);
+  });
+
+  // Ensure unmatched /api/* routes and API errors always return JSON rather than HTML
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+  app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('Unhandled API error:', err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Internal server error.' });
+    }
+  });
+
   // Mount Vite dev middleware or production static assets
-  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.resolve(__dirname, 'dist'));
+  const distPath = path.resolve(__dirname, 'dist');
+  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(distPath);
   if (isProd) {
-    const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));
-    app.get('/{*splat}', (_req, res) => {
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        next();
+        return;
+      }
       res.sendFile(path.join(distPath, 'index.html'));
     });
   } else {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',

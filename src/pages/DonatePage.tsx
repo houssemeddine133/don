@@ -1,0 +1,519 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  CreditCard,
+  Printer,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
+import { Button } from '../components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
+import { Select } from '../components/ui/select';
+import { Textarea } from '../components/ui/textarea';
+import { SimulatedCibCheckout } from '../components/cases/SimulatedCibCheckout';
+import { useI18n } from '../i18n/I18nContext';
+import { useAuth } from '../contexts/AuthContext';
+import { DEMO_PAYMENT_NOTICE, FICTIONAL_CIB_TEST_PROFILES } from '../lib/demo-cib';
+import { isStaffRole } from '../lib/admin-rbac';
+import { formatDzd } from '../lib/utils';
+import type {
+  DonationPledgeRecord,
+  PaymentGatewayStatus,
+  PaymentMethod,
+  PledgeKind,
+  PublicBeneficiaryCase,
+} from '../types/database';
+
+const PRESET_AMOUNTS = [1000, 2500, 5000, 15000, 30000];
+
+export function DonatePage() {
+  const { id } = useParams<{ id: string }>();
+  const { t, locale } = useI18n();
+  const { user, token, startPreviewSession } = useAuth();
+
+  const [campaign, setCampaign] = useState<PublicBeneficiaryCase | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [gateways, setGateways] = useState<PaymentGatewayStatus[]>([]);
+
+  const [amountDzd, setAmountDzd] = useState('5000');
+  const [pledgeKind, setPledgeKind] = useState<PledgeKind>('zakat');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cib');
+  const [demoProfileId, setDemoProfileId] = useState<string>(FICTIONAL_CIB_TEST_PROFILES[0].id);
+  const [isAnonymous, setIsAnonymous] = useState(false);
+  const [message, setMessage] = useState('');
+
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<DonationPledgeRecord | null>(null);
+  const [providerMessage, setProviderMessage] = useState<string | null>(null);
+  const [demoNotice, setDemoNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    setLoading(true);
+    fetch(`/api/cases/${id}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.campaign) {
+          setCampaign(data.campaign);
+          setPledgeKind(data.campaign.donationType === 'sadaqah' ? 'sadaqah' : 'zakat');
+        } else {
+          setCampaign(null);
+        }
+      })
+      .finally(() => setLoading(false));
+
+    fetch('/api/payment-gateways')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.gateways) setGateways(data.gateways);
+      })
+      .catch(() => {});
+  }, [id]);
+
+  const selectedGateway = gateways.find((g) => g.method === paymentMethod);
+  const isDemoGateway =
+    selectedGateway?.mode === 'demo_mode' ||
+    (!selectedGateway && paymentMethod === 'cib');
+  const requiresMerchantConfig =
+    paymentMethod !== 'pledge_intent' && selectedGateway?.mode === 'configuration_required';
+
+  const canDonate =
+    user && (user.role === 'donor' || user.role === 'organizer' || isStaffRole(user.role));
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!campaign || !token) return;
+
+    const numericAmount = Number(amountDzd);
+    if (!Number.isFinite(numericAmount) || numericAmount < 500 || numericAmount > 10000000) {
+      setError('Enter an amount between 500 and 10,000,000 DZD.');
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/pledges', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          caseId: campaign.id,
+          amountDzd: numericAmount,
+          pledgeKind,
+          paymentMethod,
+          demoProfileId: paymentMethod === 'cib' ? demoProfileId : undefined,
+          isAnonymous,
+          message: message.trim() || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Unable to record contribution.');
+        return;
+      }
+      setReceipt(data.pledge);
+      setProviderMessage(data.paymentIntent?.providerMessage || null);
+      setDemoNotice(data.paymentIntent?.demoNotice || null);
+      if (data.updatedCase) {
+        setCampaign(data.updatedCase);
+      }
+    } catch {
+      setError('Network error while recording donation.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-5xl px-4 py-16 text-sm text-[#52525B] dark:text-stone-400">
+        Loading campaign...
+      </div>
+    );
+  }
+
+  if (!campaign) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-16 text-center">
+        <h1 className="font-display text-2xl font-semibold text-[#18181B] dark:text-stone-100">
+          Campaign not found
+        </h1>
+        <Button asChild className="mt-6">
+          <Link to="/discover">{t('campaignDetail.backToDiscover')}</Link>
+        </Button>
+      </div>
+    );
+  }
+
+  const progress = Math.min(
+    100,
+    Math.round((campaign.pledgedAmountDzd / Math.max(1, campaign.targetAmountDzd)) * 100)
+  );
+  const remainingDzd = Math.max(0, campaign.targetAmountDzd - campaign.pledgedAmountDzd);
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+      <Link
+        to={`/campaigns/${campaign.id}`}
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-[#065F46] hover:underline dark:text-emerald-400"
+      >
+        <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
+        {t('donatePage.backToCampaign')}
+      </Link>
+
+      <div className="mt-5 max-w-2xl">
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-[#065F46] dark:text-emerald-400 sm:text-4xl">
+          {t('donatePage.title')}
+        </h1>
+        <p className="mt-2 text-base leading-relaxed text-[#52525B] dark:text-stone-400">
+          {t('donatePage.subtitle')}
+        </p>
+      </div>
+
+      {/* Explicit University Demo Mode Banner */}
+      <div
+        role="status"
+        className="mt-6 flex items-center gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100"
+      >
+        <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+        <span>{t('donatePage.demoBanner')}</span>
+      </div>
+
+      <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
+        {/* Left: Donation Form / Receipt */}
+        <div className="lg:col-span-7">
+          {receipt ? (
+            <Card className="border-[#065F46]/30">
+              <CardContent className="space-y-5 pt-6">
+                <div className="rounded-xl border border-[#065F46]/30 bg-[#ECFDF5] p-4 dark:border-emerald-800 dark:bg-emerald-950/50">
+                  <div className="flex items-center gap-2 text-base font-semibold text-[#065F46] dark:text-emerald-300">
+                    <CheckCircle2 className="h-5 w-5" />
+                    {t('discover.pledgeRecorded')}
+                  </div>
+                  {providerMessage && (
+                    <p className="mt-1.5 text-xs leading-relaxed text-[#047857] dark:text-emerald-200/90">
+                      {providerMessage}
+                    </p>
+                  )}
+                </div>
+
+                {(receipt.isDemo || receipt.paymentMode === 'demo' || demoNotice) && (
+                  <div className="flex items-center gap-2 rounded-lg border border-amber-400/70 bg-amber-50 px-3.5 py-2.5 text-xs font-bold text-amber-950 dark:border-amber-700/70 dark:bg-amber-950/50 dark:text-amber-100">
+                    <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+                    <span dir="ltr">{demoNotice || DEMO_PAYMENT_NOTICE}</span>
+                  </div>
+                )}
+
+                <div className="rounded-xl border border-[#E4E4E7] bg-[#FAFAF9] p-5 text-sm dark:border-stone-700 dark:bg-stone-900">
+                  <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3 dark:border-stone-700">
+                    <span className="font-display font-semibold text-[#18181B] dark:text-stone-100">
+                      {t('discover.receiptTitle')}
+                    </span>
+                    <span className="font-mono text-xs font-semibold text-[#065F46] dark:text-emerald-400">
+                      {receipt.receiptNumber}
+                    </span>
+                  </div>
+
+                  <dl className="mt-3 space-y-2 text-xs">
+                    <div className="flex justify-between">
+                      <dt className="text-[#52525B] dark:text-stone-400">{t('discover.receiptCase')}</dt>
+                      <dd className="font-mono font-medium text-[#18181B] dark:text-stone-100">
+                        {receipt.caseCode}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between">
+                      <dt className="text-[#52525B] dark:text-stone-400">{t('discover.receiptAmount')}</dt>
+                      <dd className="font-semibold text-[#065F46] dark:text-emerald-400 tabular-nums">
+                        {formatDzd(receipt.amountDzd, locale)}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between">
+                      <dt className="text-[#52525B] dark:text-stone-400">{t('discover.receiptMethod')}</dt>
+                      <dd className="font-medium text-[#18181B] dark:text-stone-100">
+                        {t(`discover.paymentMethods.${receipt.paymentMethod}`)}
+                      </dd>
+                    </div>
+                    {receipt.gatewayReference && (
+                      <div className="flex justify-between">
+                        <dt className="text-[#52525B] dark:text-stone-400">
+                          {t('discover.receiptGatewayRef')}
+                        </dt>
+                        <dd className="font-mono text-[#18181B] dark:text-stone-100" dir="ltr">
+                          {receipt.gatewayReference}
+                        </dd>
+                      </div>
+                    )}
+                    <div className="flex justify-between">
+                      <dt className="text-[#52525B] dark:text-stone-400">{t('discover.receiptStatus')}</dt>
+                      <dd className="font-medium text-[#18181B] dark:text-stone-100">
+                        {t(`statuses.${receipt.status}`)}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between">
+                      <dt className="text-[#52525B] dark:text-stone-400">{t('discover.receiptDate')}</dt>
+                      <dd className="font-mono text-[#18181B] dark:text-stone-100">
+                        {receipt.createdAt.slice(0, 10)}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div className="flex flex-wrap justify-between gap-3">
+                  <Button type="button" variant="outline" onClick={() => window.print()}>
+                    <Printer className="h-4 w-4" />
+                    {t('discover.printReceipt')}
+                  </Button>
+                  <Button asChild>
+                    <Link to="/dashboard/donor">{t('footer.donorDashboard')}</Link>
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ) : !canDonate ? (
+            <Card>
+              <CardContent className="space-y-4 pt-6">
+                <p className="text-sm leading-relaxed text-[#52525B] dark:text-stone-300">
+                  {t('discover.signInToPledge')}
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  <Button asChild>
+                    <Link to="/login">{t('nav.signIn')}</Link>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => startPreviewSession('donor')}
+                  >
+                    {t('auth.quickPreviewDonor')}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ) : (
+            <Card>
+              <CardContent className="pt-6">
+                <form onSubmit={handleSubmit} className="space-y-6">
+                  {/* Step 1: Amount & Contribution Kind */}
+                  <div className="space-y-3">
+                    <h2 className="text-sm font-semibold text-[#065F46] dark:text-emerald-400">
+                      {t('donatePage.stepAmount')}
+                    </h2>
+
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                      {PRESET_AMOUNTS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setAmountDzd(String(preset))}
+                          className={`rounded-lg border py-2.5 text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
+                            Number(amountDzd) === preset
+                              ? 'border-[#065F46] bg-[#065F46] text-white'
+                              : 'border-[#E4E4E7] bg-[#FAFAF9] text-[#18181B] hover:bg-[#ECFDF5] dark:border-stone-700 dark:bg-stone-800 dark:text-stone-100'
+                          }`}
+                        >
+                          {preset.toLocaleString()}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="donate-amount">{t('discover.pledgeAmount')}</Label>
+                        <Input
+                          id="donate-amount"
+                          type="number"
+                          min={500}
+                          max={10000000}
+                          value={amountDzd}
+                          onChange={(e) => setAmountDzd(e.target.value)}
+                          required
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="donate-kind">{t('discover.pledgeKind')}</Label>
+                        <Select
+                          id="donate-kind"
+                          value={pledgeKind}
+                          onChange={(e) => setPledgeKind(e.target.value as PledgeKind)}
+                        >
+                          <option value="zakat">{t('discover.zakat')}</option>
+                          <option value="sadaqah">{t('discover.sadaqah')}</option>
+                        </Select>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Step 2: Payment Method */}
+                  <div className="space-y-3 border-t border-[#E4E4E7] pt-5 dark:border-stone-800">
+                    <h2 className="flex items-center gap-2 text-sm font-semibold text-[#065F46] dark:text-emerald-400">
+                      <CreditCard className="h-4 w-4" />
+                      {t('donatePage.stepMethod')}
+                    </h2>
+
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {(['cib', 'edahabia', 'international_card', 'pledge_intent'] as PaymentMethod[]).map(
+                        (method) => (
+                          <button
+                            key={method}
+                            type="button"
+                            onClick={() => setPaymentMethod(method)}
+                            className={`flex items-center justify-between rounded-lg border px-3.5 py-3 text-start text-xs font-semibold transition-colors cursor-pointer ${
+                              paymentMethod === method
+                                ? 'border-[#065F46] bg-[#ECFDF5] text-[#065F46] dark:border-emerald-500 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                : 'border-[#E4E4E7] bg-white text-[#18181B] hover:bg-[#F4F4F5] dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200'
+                            }`}
+                          >
+                            <span>{t(`discover.paymentMethods.${method}`)}</span>
+                          </button>
+                        )
+                      )}
+                    </div>
+
+                    {requiresMerchantConfig && (
+                      <p className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                        {t('discover.gatewayConfigNotice')}
+                      </p>
+                    )}
+
+                    {paymentMethod === 'cib' && isDemoGateway && (
+                      <SimulatedCibCheckout
+                        amountDzd={Number(amountDzd)}
+                        caseCode={campaign.publicCode}
+                        selectedProfileId={demoProfileId}
+                        onSelectProfile={setDemoProfileId}
+                      />
+                    )}
+
+                    {paymentMethod !== 'cib' && isDemoGateway && (
+                      <div
+                        role="status"
+                        className="flex items-center gap-2 rounded-lg border border-amber-400/70 bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-950 dark:border-amber-700/70 dark:bg-amber-950/50 dark:text-amber-100"
+                      >
+                        <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+                        <span dir="ltr">{selectedGateway?.demoNotice || DEMO_PAYMENT_NOTICE}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Step 3: Anonymity & Message */}
+                  <div className="space-y-4 border-t border-[#E4E4E7] pt-5 dark:border-stone-800">
+                    <h2 className="text-sm font-semibold text-[#065F46] dark:text-emerald-400">
+                      {t('donatePage.stepOptions')}
+                    </h2>
+
+                    <label className="flex items-start gap-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAF9] p-3.5 text-xs cursor-pointer dark:border-stone-700 dark:bg-stone-800/70">
+                      <input
+                        type="checkbox"
+                        checked={isAnonymous}
+                        onChange={(e) => setIsAnonymous(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded border-[#E4E4E7] text-[#065F46] focus:ring-[#065F46]"
+                      />
+                      <div>
+                        <span className="font-semibold text-[#18181B] dark:text-stone-100">
+                          {t('discover.anonymousLabel')}
+                        </span>
+                        <p className="mt-0.5 text-[#52525B] dark:text-stone-400">
+                          {t('discover.anonymousHint')}
+                        </p>
+                      </div>
+                    </label>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="donate-message">{t('discover.optionalMessage')}</Label>
+                      <Textarea
+                        id="donate-message"
+                        rows={2}
+                        placeholder={t('discover.optionalMessagePlaceholder')}
+                        value={message}
+                        onChange={(e) => setMessage(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  {error && (
+                    <p className="text-xs font-medium text-[#991B1B] dark:text-red-400">{error}</p>
+                  )}
+
+                  <Button type="submit" size="lg" className="w-full" disabled={submitting}>
+                    {paymentMethod === 'cib' && isDemoGateway
+                      ? t('discover.confirmSimulatedCib')
+                      : t('discover.confirmPledge')}
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+
+        {/* Right: Campaign Summary Sidebar */}
+        <div className="lg:col-span-5">
+          <Card className="sticky top-24 overflow-hidden">
+            <img
+              src={campaign.imageUrl}
+              alt={campaign.title[locale]}
+              className="aspect-[16/10] w-full object-cover"
+            />
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between text-xs text-[#52525B] dark:text-stone-400">
+                <span className="font-mono font-semibold text-[#065F46] dark:text-emerald-400">
+                  {campaign.publicCode}
+                </span>
+                <span>{t(`categories.${campaign.category}`)}</span>
+              </div>
+              <CardTitle className="mt-1 text-lg">{campaign.title[locale]}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="line-clamp-3 text-xs leading-relaxed text-[#52525B] dark:text-stone-400">
+                {campaign.summary[locale]}
+              </p>
+
+              <div className="space-y-2 rounded-lg border border-[#E4E4E7] bg-[#FAFAF9] p-4 dark:border-stone-800 dark:bg-stone-900">
+                <div className="flex justify-between text-xs tabular-nums">
+                  <span className="font-semibold text-[#065F46] dark:text-emerald-400">
+                    {formatDzd(campaign.pledgedAmountDzd, locale)}
+                  </span>
+                  <span className="text-[#52525B] dark:text-stone-400">
+                    {t('featured.pledgedOf')} {formatDzd(campaign.targetAmountDzd, locale)}
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[#E4E4E7] dark:bg-stone-800">
+                  <div
+                    className="h-full rounded-full bg-[#065F46] dark:bg-emerald-500"
+                    style={{ width: `${progress}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between pt-1 text-xs text-[#52525B] dark:text-stone-400 tabular-nums">
+                  <span className="inline-flex items-center gap-1">
+                    <Users className="h-3.5 w-3.5 text-[#065F46] dark:text-emerald-400" />
+                    {campaign.donorsCount} {t('featured.donorsCount')}
+                  </span>
+                  <span>
+                    {t('donatePage.remainingNeeded')}:{' '}
+                    <strong className="text-[#18181B] dark:text-stone-100">
+                      {formatDzd(remainingDzd, locale)}
+                    </strong>
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2 rounded-lg border border-[#D1FAE5] bg-[#ECFDF5] p-3 text-xs text-[#065F46] dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300">
+                <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{t('discover.pledgeModalNotice')}</span>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

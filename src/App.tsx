@@ -9,6 +9,8 @@ import { SiteFooter } from './components/layout/SiteFooter';
 import { HomePage } from './pages/HomePage';
 import { DiscoverPage } from './pages/DiscoverPage';
 import { CampaignDetailPage } from './pages/CampaignDetailPage';
+import { DonatePage } from './pages/DonatePage';
+import { AboutPage } from './pages/AboutPage';
 import { TransparencyPage } from './pages/TransparencyPage';
 import { CalculatorPage } from './pages/CalculatorPage';
 import { RequestAssistancePage } from './pages/RequestAssistancePage';
@@ -19,6 +21,8 @@ import { BeneficiaryDashboardPage } from './pages/BeneficiaryDashboardPage';
 import { OrganizerDashboardPage } from './pages/OrganizerDashboardPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { ContactFaqPage } from './pages/ContactFaqPage';
+import { FeedbackPage } from './pages/FeedbackPage';
+import { AcceptAdminInvitePage } from './pages/AcceptAdminInvitePage';
 
 export default function App() {
   return (
@@ -27,7 +31,7 @@ export default function App() {
         <SupabaseProvider>
           <AuthProvider>
             <BrowserRouter>
-              <div className="flex min-h-screen flex-col bg-[#F7F4EE] text-[#1C1917] dark:bg-stone-950 dark:text-stone-100">
+              <div className="flex min-h-screen flex-col bg-[#FAFAF9] text-[#18181B] dark:bg-stone-950 dark:text-stone-100">
                 <HadithBanner />
                 <SiteHeader />
                 <main className="flex-1">
@@ -35,16 +39,20 @@ export default function App() {
                     <Route path="/" element={<HomePage />} />
                     <Route path="/discover" element={<DiscoverPage />} />
                     <Route path="/campaigns/:id" element={<CampaignDetailPage />} />
+                    <Route path="/donate/:id" element={<DonatePage />} />
+                    <Route path="/about" element={<AboutPage />} />
                     <Route path="/transparency" element={<TransparencyPage />} />
                     <Route path="/calculator" element={<CalculatorPage />} />
                     <Route path="/request-assistance" element={<RequestAssistancePage />} />
                     <Route path="/contact" element={<ContactFaqPage />} />
+                    <Route path="/feedback" element={<FeedbackPage />} />
                     <Route path="/faq" element={<ContactFaqPage />} />
                     <Route path="/privacy" element={<ContactFaqPage />} />
                     <Route path="/terms" element={<ContactFaqPage />} />
                     <Route path="/guidelines" element={<ContactFaqPage />} />
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/register" element={<RegisterPage />} />
+                    <Route path="/accept-admin-invite" element={<AcceptAdminInvitePage />} />
                     <Route path="/dashboard/donor" element={<DonorDashboardPage />} />
                     <Route path="/dashboard/beneficiary" element={<BeneficiaryDashboardPage />} />
                     <Route path="/dashboard/organizer" element={<OrganizerDashboardPage />} />

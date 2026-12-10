@@ -5,9 +5,9 @@ import { INITIAL_VERIFIED_CASES } from '../data/cases';
 import type { PublicBeneficiaryCase } from '../types/database';
 
 describe('aggregateCauseDistribution', () => {
-  it('returns zeroed rows across all 8 categories without NaN when cases array is empty', () => {
+  it('returns zeroed rows across all 9 categories without NaN when cases array is empty', () => {
     const rows = aggregateCauseDistribution([]);
-    assert.equal(rows.length, 8);
+    assert.equal(rows.length, 9);
     for (const row of rows) {
       assert.equal(row.pledgedAmountDzd, 0);
       assert.equal(row.targetAmountDzd, 0);
@@ -25,9 +25,9 @@ describe('aggregateCauseDistribution', () => {
     });
   });
 
-  it('aggregates all 8 seed categories dynamically and sorts highest pledged causes first', () => {
+  it('aggregates all 9 categories dynamically and sorts highest pledged causes first', () => {
     const rows = aggregateCauseDistribution(INITIAL_VERIFIED_CASES);
-    assert.equal(rows.length, 8);
+    assert.equal(rows.length, 9);
     assert.equal(rows[0].category, 'general_sadaqah');
     assert.equal(rows[0].pledgedAmountDzd, 315000);
 

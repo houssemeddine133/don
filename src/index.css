@@ -7,15 +7,16 @@
     --font-sans: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
-    --background: #F7F4EE;
-    --foreground: #1C1917;
+    --background: #FAFAF9;
+    --foreground: #18181B;
     --surface: #FFFFFF;
-    --surface-muted: #EDE8DF;
-    --border-hairline: #E2DDD3;
+    --surface-muted: #F4F4F5;
+    --border-hairline: #E4E4E7;
     --primary: #065F46;
     --primary-hover: #047857;
+    --primary-soft: #ECFDF5;
     --primary-foreground: #FFFFFF;
-    --muted-foreground: #57534E;
+    --muted-foreground: #52525B;
   }
 
   html {

@@ -1,9 +1,28 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { cleanEnvValue, isSupabaseConfigValid, normalizeSupabaseUrl } from '../supabase.ts';
+
+export function getServerSupabaseUrl(): string | undefined {
+  return normalizeSupabaseUrl(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL);
+}
+
+export function getServerSupabaseAnonKey(): string | undefined {
+  return cleanEnvValue(process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY);
+}
+
+export function getServerSupabaseServiceKey(): string | undefined {
+  return cleanEnvValue(process.env.SUPABASE_SERVICE_ROLE_KEY);
+}
 
 export function isServerSupabaseConfigured(): boolean {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  return Boolean(url && serviceKey && url.startsWith('http'));
+  const url = getServerSupabaseUrl();
+  const serviceKey = getServerSupabaseServiceKey();
+  return isSupabaseConfigValid({ url, anonKey: serviceKey });
+}
+
+export function isServerSupabaseAnonConfigured(): boolean {
+  const url = getServerSupabaseUrl();
+  const anonKey = getServerSupabaseAnonKey();
+  return isSupabaseConfigValid({ url, anonKey });
 }
 
 export function createServerSupabaseAdmin(): SupabaseClient | null {
@@ -11,8 +30,8 @@ export function createServerSupabaseAdmin(): SupabaseClient | null {
     return null;
   }
 
-  const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL) as string;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY as string;
+  const url = getServerSupabaseUrl() as string;
+  const serviceKey = getServerSupabaseServiceKey() as string;
 
   return createClient(url, serviceKey, {
     auth: {
@@ -23,11 +42,12 @@ export function createServerSupabaseAdmin(): SupabaseClient | null {
 }
 
 export function createServerSupabaseAnon(): SupabaseClient | null {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  const anonKey = process.env.VITE_SUPABASE_ANON_KEY;
-  if (!url || !anonKey || !url.startsWith('http')) {
+  if (!isServerSupabaseAnonConfigured()) {
     return null;
   }
+
+  const url = getServerSupabaseUrl() as string;
+  const anonKey = getServerSupabaseAnonKey() as string;
 
   return createClient(url, anonKey, {
     auth: {

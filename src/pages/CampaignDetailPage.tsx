@@ -326,9 +326,10 @@ export function CampaignDetailPage() {
                 />
               </div>
 
-              <div className="flex items-center justify-between text-xs text-[#57534E] dark:text-stone-400">
-                <span className="inline-flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#52525B] dark:text-stone-400">
+                <span className="inline-flex items-center gap-1.5 tabular-nums">
                   <Users className="h-4 w-4 text-[#065F46] dark:text-emerald-400" />
+                  {campaign.donorsCount} {t('featured.donorsCount')} ·{' '}
                   {campaign.beneficiariesHelped || campaign.householdDependents}{' '}
                   {t('featured.beneficiaries')}
                 </span>
@@ -339,8 +340,8 @@ export function CampaignDetailPage() {
                 </span>
               </div>
 
-              <Button type="button" size="lg" className="w-full" onClick={() => setPledgeTarget(campaign)}>
-                {t('featured.viewCase')}
+              <Button asChild size="lg" className="w-full">
+                <Link to={`/donate/${campaign.id}`}>{t('featured.viewCase')}</Link>
               </Button>
 
               {/* Hybrid Verification Trust Card */}

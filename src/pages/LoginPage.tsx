@@ -1,33 +1,77 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { AlertCircle, ShieldCheck } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../contexts/AuthContext';
+import { isStaffRole } from '../lib/admin-rbac';
 import { validateLoginForm, type ValidationErrors } from '../lib/validation';
 import type { UserRole } from '../types/database';
 
 function roleDashboardPath(role: UserRole): string {
-  if (role === 'admin') return '/dashboard/admin';
+  if (isStaffRole(role)) return '/dashboard/admin';
   if (role === 'organizer') return '/dashboard/organizer';
   if (role === 'beneficiary') return '/dashboard/beneficiary';
   return '/dashboard/donor';
 }
 
+interface OwnerSetupStatus {
+  supabaseConfigured: boolean;
+  ownerClaimed: boolean;
+  requiresSetupPasscode: boolean;
+  ownerEmailHint?: string;
+}
+
 export function LoginPage() {
   const { t } = useI18n();
-  const { login, startPreviewSession, isLoading } = useAuth();
+  const { user, login, startPreviewSession, setSessionDirect, isLoading, isSessionRestoring } =
+    useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [authError, setAuthError] = useState<string | null>(null);
 
+  const [ownerStatus, setOwnerStatus] = useState<OwnerSetupStatus | null>(null);
+  const [showOwnerSetup, setShowOwnerSetup] = useState(false);
+  const [ownerEmail, setOwnerEmail] = useState('');
+  const [ownerFullName, setOwnerFullName] = useState('Platform Owner (Super Admin)');
+  const [ownerPassword, setOwnerPassword] = useState('');
+  const [ownerPasscode, setOwnerPasscode] = useState('');
+  const [ownerError, setOwnerError] = useState<string | null>(null);
+  const [claimingOwner, setClaimingOwner] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/auth/owner-setup-status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: OwnerSetupStatus | null) => {
+        if (data) {
+          setOwnerStatus(data);
+          if (data.ownerEmailHint) {
+            setOwnerEmail(data.ownerEmailHint);
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!isSessionRestoring && user) {
+      navigate(roleDashboardPath(user.role), { replace: true });
+    }
+  }, [isSessionRestoring, user, navigate]);
+
+  const busy = isLoading || submitting;
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
+
     const validationErrors = validateLoginForm(email, password);
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
@@ -35,27 +79,73 @@ export function LoginPage() {
     }
     setErrors({});
     setAuthError(null);
+    setSubmitting(true);
 
-    const res = await login(email, password);
-    if (!res.ok || !res.user) {
-      setAuthError(res.error || 'Authentication failed.');
-      return;
+    try {
+      const res = await login(email, password);
+      if (!res.ok || !res.user) {
+        setAuthError(res.error || 'Authentication failed.');
+        return;
+      }
+      navigate(roleDashboardPath(res.user.role));
+    } finally {
+      setSubmitting(false);
     }
-    navigate(roleDashboardPath(res.user.role));
   };
 
   const handlePreview = async (role: UserRole) => {
+    if (busy) return;
     setAuthError(null);
-    const res = await startPreviewSession(role);
-    if (!res.ok || !res.user) {
-      setAuthError(res.error || 'Preview unavailable.');
-      return;
+    setSubmitting(true);
+    try {
+      const res = await startPreviewSession(role);
+      if (!res.ok || !res.user) {
+        setAuthError(res.error || 'Preview unavailable.');
+        return;
+      }
+      navigate(roleDashboardPath(res.user.role));
+    } finally {
+      setSubmitting(false);
     }
-    navigate(roleDashboardPath(res.user.role));
   };
 
+  const handleOwnerClaim = async (e: FormEvent) => {
+    e.preventDefault();
+    setOwnerError(null);
+    setClaimingOwner(true);
+    try {
+      const res = await fetch('/api/auth/owner-setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: ownerEmail.trim(),
+          fullName: ownerFullName.trim(),
+          password: ownerPassword,
+          setupPasscode: ownerPasscode || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setOwnerError(data.error || t('ownerSetup.claimFailed'));
+        return;
+      }
+      if (data.token && data.user) {
+        setSessionDirect(data.token, data.user);
+        navigate('/dashboard/admin');
+      }
+    } catch {
+      setOwnerError(t('ownerSetup.claimFailed'));
+    } finally {
+      setClaimingOwner(false);
+    }
+  };
+
+  const showFirstRunOwnerCard = Boolean(
+    ownerStatus && !ownerStatus.supabaseConfigured && !ownerStatus.ownerClaimed
+  );
+
   return (
-    <div className="mx-auto max-w-lg px-4 py-12 sm:px-6 lg:py-16">
+    <div className="mx-auto max-w-lg px-4 py-12 sm:px-6 lg:py-16 space-y-6">
       <Card>
         <CardHeader>
           <h1 className="font-display text-2xl font-semibold leading-snug tracking-tight text-[#1C1917] dark:text-stone-100">
@@ -94,11 +184,18 @@ export function LoginPage() {
             </div>
 
             {authError && (
-              <p className="text-sm font-medium text-[#991B1B] dark:text-red-400">{authError}</p>
+              <div
+                role="alert"
+                data-testid="login-error-alert"
+                className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-medium text-[#991B1B] dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span dir="auto">{authError}</span>
+              </div>
             )}
 
-            <Button type="submit" size="lg" className="w-full" disabled={isLoading}>
-              {t('auth.signInBtn')}
+            <Button type="submit" size="lg" className="w-full" disabled={busy}>
+              {busy ? t('auth.signingInBtn') : t('auth.signInBtn')}
             </Button>
           </form>
 
@@ -112,54 +209,152 @@ export function LoginPage() {
             </Link>
           </p>
 
-          <div className="border-t border-[#E2DDD3] pt-5 dark:border-stone-800">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-[#57534E] dark:text-stone-400">
-              {t('auth.previewAccountsTitle')}
-            </h4>
-            <p className="mt-1.5 text-xs leading-relaxed text-[#57534E] dark:text-stone-400">
-              {t('auth.previewAccountsBody')}
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={isLoading}
-                onClick={() => handlePreview('donor')}
-              >
-                {t('auth.quickPreviewDonor')}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={isLoading}
-                onClick={() => handlePreview('beneficiary')}
-              >
-                {t('auth.quickPreviewBeneficiary')}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={isLoading}
-                onClick={() => handlePreview('organizer')}
-              >
-                {t('auth.quickPreviewOrganizer')}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={isLoading}
-                onClick={() => handlePreview('admin')}
-              >
-                {t('auth.quickPreviewAdmin')}
-              </Button>
+          {!ownerStatus?.supabaseConfigured && (
+            <div className="border-t border-[#E2DDD3] pt-5 dark:border-stone-800">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#57534E] dark:text-stone-400">
+                {t('auth.previewAccountsTitle')}
+              </h4>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#57534E] dark:text-stone-400">
+                {t('auth.previewAccountsBody')}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => handlePreview('donor')}
+                >
+                  {t('auth.quickPreviewDonor')}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => handlePreview('beneficiary')}
+                >
+                  {t('auth.quickPreviewBeneficiary')}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => handlePreview('organizer')}
+                >
+                  {t('auth.quickPreviewOrganizer')}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => handlePreview('super_admin')}
+                >
+                  {t('auth.quickPreviewSuperAdmin')}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => handlePreview('admin')}
+                >
+                  {t('auth.quickPreviewAdmin')}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => handlePreview('moderator')}
+                >
+                  {t('auth.quickPreviewModerator')}
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
         </CardContent>
       </Card>
+
+      {showFirstRunOwnerCard && (
+        <Card className="border-[#065F46]/30">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#065F46] dark:text-emerald-400">
+                <ShieldCheck className="h-4 w-4" />
+                <span>{t('ownerSetup.title')}</span>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setShowOwnerSetup((prev) => !prev)}
+              >
+                {showOwnerSetup ? t('nav.closeMenu') : t('ownerSetup.openBtn')}
+              </Button>
+            </div>
+            <CardDescription>{t('ownerSetup.subtitle')}</CardDescription>
+          </CardHeader>
+          {showOwnerSetup && (
+            <CardContent>
+              <form onSubmit={handleOwnerClaim} className="space-y-3.5">
+                <div className="space-y-1.5">
+                  <Label htmlFor="owner-email">{t('auth.email')}</Label>
+                  <Input
+                    id="owner-email"
+                    type="email"
+                    required
+                    value={ownerEmail}
+                    onChange={(e) => setOwnerEmail(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="owner-name">{t('auth.fullName')}</Label>
+                  <Input
+                    id="owner-name"
+                    type="text"
+                    value={ownerFullName}
+                    onChange={(e) => setOwnerFullName(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="owner-password">{t('auth.password')}</Label>
+                  <Input
+                    id="owner-password"
+                    type="password"
+                    minLength={8}
+                    required
+                    value={ownerPassword}
+                    onChange={(e) => setOwnerPassword(e.target.value)}
+                  />
+                </div>
+                {ownerStatus?.requiresSetupPasscode && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="owner-passcode">{t('ownerSetup.passcodeLabel')}</Label>
+                    <Input
+                      id="owner-passcode"
+                      type="password"
+                      required
+                      value={ownerPasscode}
+                      onChange={(e) => setOwnerPasscode(e.target.value)}
+                    />
+                  </div>
+                )}
+                {ownerError && (
+                  <p className="text-xs font-medium text-[#991B1B] dark:text-red-400">
+                    {ownerError}
+                  </p>
+                )}
+                <Button type="submit" className="w-full" disabled={claimingOwner}>
+                  {t('ownerSetup.submitBtn')}
+                </Button>
+              </form>
+            </CardContent>
+          )}
+        </Card>
+      )}
     </div>
   );
 }
