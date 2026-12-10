@@ -68,6 +68,7 @@ import {
   updateFeedbackStatus,
   updateFraudReportStatus,
   updateUserProfile,
+  upsertMirroredCampaign,
   verifyAssistanceRequestAndPublish,
 } from './server/db.ts';
 import { getPaymentGatewayStatuses, prepareDonationPayment } from './server/payments.ts';
@@ -128,7 +129,15 @@ import type {
   TransferStatus,
   UserProfile,
   UserRole,
+  CampaignUpdateRecord,
+  PublicBeneficiaryCase,
 } from './src/types/database.ts';
+import {
+  isCampaignPubliclyActive,
+  isUuidString,
+  mapSupabaseCaseRow,
+  normalizeCampaignIdParam,
+} from './src/lib/campaigns.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -540,6 +549,135 @@ function validateUploadMagicBytes(buffer: Buffer, mimeType: string): boolean {
   return false;
 }
 
+function mapSupabaseUpdateRow(row: Record<string, unknown>, fallbackCampaignId: string): CampaignUpdateRecord {
+  return {
+    id: String(row.id),
+    campaignId: String(row.campaign_id || fallbackCampaignId),
+    title: String(row.title || ''),
+    body: String(row.body || ''),
+    amountSpentDzd: Number(row.amount_spent_dzd || 0),
+    documentName: row.document_name ? String(row.document_name) : null,
+    createdAt: String(row.created_at || new Date().toISOString()),
+  };
+}
+
+async function findCampaignAnywhere(rawId: string): Promise<PublicBeneficiaryCase | null> {
+  const cleanId = normalizeCampaignIdParam(rawId);
+  if (!cleanId) return null;
+
+  const local = getCampaignById(cleanId);
+  if (local) {
+    return local;
+  }
+
+  const supabaseClient = createServerSupabaseAdmin() || createServerSupabaseAnon();
+  if (!supabaseClient) {
+    return null;
+  }
+
+  try {
+    let row: Record<string, unknown> | null = null;
+    if (isUuidString(cleanId)) {
+      const { data } = await supabaseClient
+        .from('beneficiary_cases')
+        .select('*')
+        .eq('id', cleanId)
+        .maybeSingle();
+      row = (data as Record<string, unknown> | null) ?? null;
+    }
+
+    if (!row) {
+      const { data } = await supabaseClient
+        .from('beneficiary_cases')
+        .select('*')
+        .eq('public_code', cleanId)
+        .maybeSingle();
+      row = (data as Record<string, unknown> | null) ?? null;
+    }
+
+    if (!row && cleanId.toUpperCase() !== cleanId) {
+      const { data } = await supabaseClient
+        .from('beneficiary_cases')
+        .select('*')
+        .eq('public_code', cleanId.toUpperCase())
+        .maybeSingle();
+      row = (data as Record<string, unknown> | null) ?? null;
+    }
+
+    if (!row) return null;
+
+    let updates: CampaignUpdateRecord[] | undefined;
+    try {
+      const { data: updateRows } = await supabaseClient
+        .from('campaign_updates')
+        .select('*')
+        .eq('campaign_id', String(row.id))
+        .order('created_at', { ascending: false });
+      if (Array.isArray(updateRows)) {
+        updates = updateRows.map((u) =>
+          mapSupabaseUpdateRow(u as Record<string, unknown>, String(row!.id))
+        );
+      }
+    } catch {
+      updates = undefined;
+    }
+
+    const mapped = mapSupabaseCaseRow(row, updates);
+    const mirrored = upsertMirroredCampaign(mapped);
+    return {
+      ...mirrored,
+      updates: mirrored.updates && mirrored.updates.length > 0 ? mirrored.updates : updates,
+    };
+  } catch (err) {
+    console.error('Supabase campaign lookup error:', err);
+    return null;
+  }
+}
+
+async function syncCampaignToSupabase(campaign: PublicBeneficiaryCase | null | undefined): Promise<void> {
+  if (!campaign) return;
+  const supabaseAdmin = createServerSupabaseAdmin();
+  if (!supabaseAdmin) return;
+
+  try {
+    await supabaseAdmin.from('beneficiary_cases').upsert(
+      {
+        public_code: campaign.publicCode,
+        organizer_id: isUuidString(campaign.organizerId) ? campaign.organizerId : null,
+        organizer_name: campaign.organizerName || 'Sadaqati Verified Desk',
+        category: campaign.category,
+        country: campaign.country || 'Algeria',
+        wilaya: campaign.wilaya,
+        urgency: campaign.urgency,
+        donation_type: campaign.donationType,
+        title_en: campaign.title.en,
+        title_fr: campaign.title.fr,
+        title_ar: campaign.title.ar,
+        summary_en: campaign.summary.en,
+        summary_fr: campaign.summary.fr,
+        summary_ar: campaign.summary.ar,
+        target_amount_dzd: Math.max(1, Math.round(campaign.targetAmountDzd)),
+        pledged_amount_dzd: Math.max(0, Math.round(campaign.pledgedAmountDzd)),
+        household_dependents: Math.max(1, Math.round(campaign.householdDependents || 1)),
+        beneficiaries_helped: Math.max(
+          1,
+          Math.round(campaign.beneficiariesHelped || campaign.householdDependents || 1)
+        ),
+        status: campaign.status,
+        is_featured: Boolean(campaign.isFeatured),
+        auto_check_score: campaign.autoCheckScore ?? 95,
+        verification_notes: campaign.verificationNotes || null,
+        document_count: campaign.documentCount ?? 0,
+        image_url: campaign.imageUrl || null,
+        verified_at: campaign.verifiedAt ? new Date(campaign.verifiedAt).toISOString() : new Date().toISOString(),
+      },
+      { onConflict: 'public_code' }
+    );
+  } catch (err) {
+    console.error('Supabase campaign sync fallback:', err);
+  }
+}
+
 async function bootstrapServer() {
   // Initialize SQLite persistent store & seed data
   getDb();
@@ -574,9 +712,42 @@ async function bootstrapServer() {
   });
 
   // 2. Public verified & active campaigns + live platform totals + anonymized recent approvals
-  app.get('/api/cases', (_req, res) => {
+  app.get('/api/cases', async (_req, res) => {
+    const localCases = listPublicCampaigns();
+    const seenIds = new Set(localCases.map((c) => c.id.toLowerCase()));
+    const seenCodes = new Set(localCases.map((c) => c.publicCode.toLowerCase()));
+    const mergedCases = [...localCases];
+
+    const supabaseClient = createServerSupabaseAdmin() || createServerSupabaseAnon();
+    if (supabaseClient) {
+      try {
+        const { data: supaRows } = await supabaseClient
+          .from('beneficiary_cases')
+          .select('*')
+          .in('status', [...PUBLIC_CAMPAIGN_STATUSES])
+          .order('created_at', { ascending: false });
+
+        if (Array.isArray(supaRows)) {
+          for (const raw of supaRows) {
+            const mapped = mapSupabaseCaseRow(raw as Record<string, unknown>);
+            if (
+              !seenIds.has(mapped.id.toLowerCase()) &&
+              !seenCodes.has(mapped.publicCode.toLowerCase())
+            ) {
+              const mirrored = upsertMirroredCampaign(mapped);
+              mergedCases.push(mirrored);
+              seenIds.add(mirrored.id.toLowerCase());
+              seenCodes.add(mirrored.publicCode.toLowerCase());
+            }
+          }
+        }
+      } catch (err) {
+        console.error('Supabase public campaigns merge fallback:', err);
+      }
+    }
+
     res.json({
-      cases: listPublicCampaigns(),
+      cases: mergedCases,
       stats: getPlatformImpactStats(),
       updates: listCampaignUpdates(),
       recentApprovedRequests: listRecentApprovedRequestsPublic(6),
@@ -585,23 +756,35 @@ async function bootstrapServer() {
 
   // 2b. Single campaign detail (with updates, public donor list honoring anonymity, and document count)
   app.get('/api/cases/:id', async (req, res) => {
-    const campaign = getCampaignById(req.params.id);
+    const cleanId = normalizeCampaignIdParam(req.params.id);
+    if (!cleanId) {
+      res.status(400).json({ error: 'Campaign ID is required.', code: 'INVALID_CAMPAIGN_ID' });
+      return;
+    }
+
+    const campaign = await findCampaignAnywhere(cleanId);
     if (!campaign) {
-      res.status(404).json({ error: 'Campaign not found.' });
+      res.status(404).json({ error: 'Campaign not found.', code: 'CAMPAIGN_NOT_FOUND' });
       return;
     }
 
     const session = await resolveSession(req);
-    const isAdminOrOwner =
+    const isAdminOrOwner = Boolean(
       session &&
-      (isStaffRole(session.role) || session.userId === campaign.organizerId);
+        (isStaffRole(session.role) || (campaign.organizerId && session.userId === campaign.organizerId))
+    );
+    const isPubliclyActive = isCampaignPubliclyActive(campaign.status);
 
-    if (!PUBLIC_CAMPAIGN_STATUSES.includes(campaign.status) && !isAdminOrOwner) {
-      res.status(404).json({ error: 'Campaign not found.' });
+    if (!isPubliclyActive && !isAdminOrOwner) {
+      res.status(403).json({
+        error: 'This campaign is currently inactive or unavailable for donations.',
+        code: 'CAMPAIGN_INACTIVE',
+        status: campaign.status,
+      });
       return;
     }
 
-    const donations = listPublicDonationsForCampaign(campaign.id).map((d) => ({
+    const localDonations = listPublicDonationsForCampaign(campaign.id).map((d) => ({
       id: d.id,
       receiptNumber: d.receiptNumber,
       donorDisplayName: d.isAnonymous ? 'Anonymous Donor' : d.donorDisplayName,
@@ -614,12 +797,53 @@ async function bootstrapServer() {
       createdAt: d.createdAt,
     }));
 
+    const seenReceipts = new Set(localDonations.map((d) => d.receiptNumber));
+    const donations = [...localDonations];
+
+    const supabaseAdmin = createServerSupabaseAdmin();
+    if (supabaseAdmin) {
+      try {
+        const { data: supaDonations } = await supabaseAdmin
+          .from('donation_pledges')
+          .select('id, receipt_number, donor_display_name, is_anonymous, amount_dzd, pledge_kind, payment_method, status, message, created_at')
+          .eq('case_code', campaign.publicCode)
+          .order('created_at', { ascending: false })
+          .limit(40);
+        if (Array.isArray(supaDonations)) {
+          for (const row of supaDonations) {
+            const rec = row as Record<string, unknown>;
+            const receiptNumber = String(rec.receipt_number || rec.id);
+            if (seenReceipts.has(receiptNumber)) continue;
+            seenReceipts.add(receiptNumber);
+            const isAnon = Boolean(rec.is_anonymous);
+            donations.push({
+              id: String(rec.id),
+              receiptNumber,
+              donorDisplayName: isAnon
+                ? 'Anonymous Donor'
+                : String(rec.donor_display_name || 'Donor'),
+              isAnonymous: isAnon,
+              amountDzd: Number(rec.amount_dzd || 0),
+              pledgeKind: String(rec.pledge_kind || 'zakat') as PledgeKind,
+              paymentMethod: String(rec.payment_method || 'cib') as PaymentMethod,
+              status: String(rec.status || 'recorded') as PledgeStatus,
+              message: rec.message ? String(rec.message) : null,
+              createdAt: String(rec.created_at || new Date().toISOString()),
+            });
+          }
+        }
+      } catch (err) {
+        console.error('Supabase public campaign donations fallback:', err);
+      }
+    }
+
     const documents = isAdminOrOwner ? listCampaignDocuments(campaign.id) : [];
 
     res.json({
       campaign,
       donations,
       documents,
+      isInactiveForDonation: !isPubliclyActive,
     });
   });
 
@@ -1517,9 +1741,17 @@ async function bootstrapServer() {
       const demoProfileId = body.demoProfileId ? String(body.demoProfileId).trim() : undefined;
       const message = body.message ? String(body.message).trim().slice(0, 280) : null;
 
-      const targetCase = getCampaignById(caseId);
-      if (!targetCase || !PUBLIC_CAMPAIGN_STATUSES.includes(targetCase.status)) {
-        res.status(404).json({ error: 'Verified beneficiary campaign not found.' });
+      const targetCase = await findCampaignAnywhere(caseId);
+      if (!targetCase) {
+        res.status(404).json({ error: 'Campaign not found.', code: 'CAMPAIGN_NOT_FOUND' });
+        return;
+      }
+      if (!isCampaignPubliclyActive(targetCase.status)) {
+        res.status(400).json({
+          error: 'This campaign is currently inactive or unavailable for donations.',
+          code: 'CAMPAIGN_INACTIVE',
+          status: targetCase.status,
+        });
         return;
       }
       if (!Number.isFinite(amountDzd) || amountDzd < 500 || amountDzd > 10000000) {
@@ -1553,6 +1785,8 @@ async function bootstrapServer() {
               .upsert(
                 {
                   public_code: targetCase.publicCode,
+                  organizer_id: isUuidString(targetCase.organizerId) ? targetCase.organizerId : null,
+                  organizer_name: targetCase.organizerName || 'Sadaqati Verified Desk',
                   category: targetCase.category,
                   country: targetCase.country || 'Algeria',
                   wilaya: targetCase.wilaya,
@@ -1570,6 +1804,7 @@ async function bootstrapServer() {
                   beneficiaries_helped: Math.max(1, targetCase.beneficiariesHelped),
                   status: targetCase.status,
                   is_featured: targetCase.isFeatured,
+                  image_url: targetCase.imageUrl || null,
                 },
                 { onConflict: 'public_code' }
               )
@@ -1697,9 +1932,9 @@ async function bootstrapServer() {
     const details = String(req.body?.details || '').trim();
     const reporterEmail = session?.email || String(req.body?.reporterEmail || '').trim();
 
-    const campaign = getCampaignById(campaignId);
+    const campaign = await findCampaignAnywhere(campaignId);
     if (!campaign) {
-      res.status(404).json({ error: 'Campaign not found.' });
+      res.status(404).json({ error: 'Campaign not found.', code: 'CAMPAIGN_NOT_FOUND' });
       return;
     }
     if (!reason || details.length < 10) {
@@ -1837,7 +2072,7 @@ async function bootstrapServer() {
   });
 
   // 13. Campaign Creator (Organizer) Routes
-  app.post('/api/organizer/campaigns', requireAuth(['organizer', 'admin', 'super_admin']), (req: AuthenticatedRequest, res) => {
+  app.post('/api/organizer/campaigns', requireAuth(['organizer', 'admin', 'super_admin']), async (req: AuthenticatedRequest, res) => {
     const user = req.sessionUser!;
     if (user.role === 'organizer' && !user.organizerApproved) {
       res.status(403).json({
@@ -1910,6 +2145,8 @@ async function bootstrapServer() {
       documentFilename,
       documentLabel: String(body.documentLabel || 'Organizer Supporting Document'),
     });
+
+    await syncCampaignToSupabase(campaign);
 
     addNotification({
       userId: user.userId,
@@ -2106,7 +2343,7 @@ async function bootstrapServer() {
   });
 
   // 15. Admin Verification & Management Routes (Strict Permission Enforcement)
-  app.post('/api/admin/requests/:id/verify', requirePermission('approve_reject_requests'), (req: AuthenticatedRequest, res) => {
+  app.post('/api/admin/requests/:id/verify', requirePermission('approve_reject_requests'), async (req: AuthenticatedRequest, res) => {
     const user = req.sessionUser!;
     const reqId = req.params.id;
     const allRequests = listAssistanceRequestsForAdmin();
@@ -2126,6 +2363,8 @@ async function bootstrapServer() {
       res.status(404).json({ error: 'Assistance request not found.' });
       return;
     }
+
+    await syncCampaignToSupabase(result.verifiedCase);
 
     if (item.beneficiaryUserId) {
       addNotification({
@@ -2170,11 +2409,11 @@ async function bootstrapServer() {
     res.json({ requestStatus: 'rejected', request: rejected });
   });
 
-  app.post('/api/admin/campaigns/:id/decision', requirePermission('manage_campaigns'), (req: AuthenticatedRequest, res) => {
+  app.post('/api/admin/campaigns/:id/decision', requirePermission('manage_campaigns'), async (req: AuthenticatedRequest, res) => {
     const user = req.sessionUser!;
-    const campaign = getCampaignById(req.params.id);
+    const campaign = await findCampaignAnywhere(req.params.id);
     if (!campaign) {
-      res.status(404).json({ error: 'Campaign not found.' });
+      res.status(404).json({ error: 'Campaign not found.', code: 'CAMPAIGN_NOT_FOUND' });
       return;
     }
 
@@ -2192,6 +2431,8 @@ async function bootstrapServer() {
     }
 
     const updated = updateCampaignStatus(campaign.id, nextStatus, notes || campaign.verificationNotes);
+    await syncCampaignToSupabase(updated);
+
     if (campaign.organizerId) {
       addNotification({
         userId: campaign.organizerId,

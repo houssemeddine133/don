@@ -232,7 +232,15 @@
     "reportDetails": "Details",
     "reportEmail": "Your contact email",
     "reportSubmit": "Submit Report",
-    "reportSuccess": "Thank you. Your report has been filed for administrator investigation."
+    "reportSuccess": "Thank you. Your report has been filed for administrator investigation.",
+    "loading": "Loading campaign details...",
+    "notFoundTitle": "Campaign not found",
+    "notFoundBody": "We could not find a campaign matching this reference. It may have been removed or the link may be incorrect.",
+    "inactiveTitle": "Campaign currently unavailable",
+    "inactiveBody": "This campaign is not currently open for public donations (pending verification, closed, or rejected).",
+    "loadErrorTitle": "Unable to load campaign",
+    "loadErrorBody": "A temporary server or connection error prevented loading this campaign. Please try again.",
+    "retryBtn": "Try Again"
   },
   "transparencyPage": {
     "eyebrow": "Financial Accountability",

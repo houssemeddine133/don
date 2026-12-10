@@ -38,7 +38,9 @@ export default function App() {
                   <Routes>
                     <Route path="/" element={<HomePage />} />
                     <Route path="/discover" element={<DiscoverPage />} />
+                    <Route path="/campaigns" element={<Navigate to="/discover" replace />} />
                     <Route path="/campaigns/:id" element={<CampaignDetailPage />} />
+                    <Route path="/donate" element={<Navigate to="/discover" replace />} />
                     <Route path="/donate/:id" element={<DonatePage />} />
                     <Route path="/about" element={<AboutPage />} />
                     <Route path="/transparency" element={<TransparencyPage />} />

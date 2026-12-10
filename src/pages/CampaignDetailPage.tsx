@@ -1,11 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
+  AlertCircle,
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   FileText,
   Flag,
+  RefreshCw,
   ShieldCheck,
   Users,
 } from 'lucide-react';
@@ -26,30 +28,26 @@ import { PledgeDialog } from '../components/cases/PledgeDialog';
 import { ShareButtons } from '../components/cases/ShareButtons';
 import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../contexts/AuthContext';
+import { useSupabase } from '../contexts/SupabaseContext';
+import { fetchWithTimeout, parseJsonSafely } from '../lib/auth-client';
+import { fetchCampaignDetailSafe, type PublicDonationEntry } from '../lib/campaign-client';
 import { formatDzd } from '../lib/utils';
 import type { PublicBeneficiaryCase } from '../types/database';
-
-interface PublicDonationEntry {
-  id: string;
-  receiptNumber: string;
-  donorDisplayName: string;
-  isAnonymous: boolean;
-  amountDzd: number;
-  pledgeKind: string;
-  paymentMethod: string;
-  status: string;
-  message: string | null;
-  createdAt: string;
-}
 
 export function CampaignDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { t, locale } = useI18n();
   const { user, token } = useAuth();
+  const { client: supabaseClient } = useSupabase();
 
   const [campaign, setCampaign] = useState<PublicBeneficiaryCase | null>(null);
   const [donations, setDonations] = useState<PublicDonationEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [inactiveStatus, setInactiveStatus] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [imgError, setImgError] = useState(false);
   const [pledgeTarget, setPledgeTarget] = useState<PublicBeneficiaryCase | null>(null);
 
   // Fraud reporting modal
@@ -62,23 +60,45 @@ export function CampaignDetailPage() {
   const [reporting, setReporting] = useState(false);
 
   useEffect(() => {
-    if (!id) return;
-    setLoading(true);
-    const headers: Record<string, string> = {};
-    if (token) headers.Authorization = `Bearer ${token}`;
+    let active = true;
 
-    fetch(`/api/cases/${id}`, { headers })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.campaign) {
-          setCampaign(data.campaign);
-          setDonations(data.donations || []);
+    setLoading(true);
+    setNotFound(false);
+    setInactiveStatus(null);
+    setLoadError(null);
+    setImgError(false);
+
+    fetchCampaignDetailSafe(id, { token, supabaseClient })
+      .then((outcome) => {
+        if (!active) return;
+        if (outcome.kind === 'ok') {
+          setCampaign(outcome.campaign);
+          setDonations(outcome.donations);
+          if (outcome.isInactiveForDonation) {
+            setInactiveStatus(outcome.campaign.status);
+          }
+        } else if (outcome.kind === 'inactive') {
+          setCampaign(null);
+          setDonations([]);
+          setInactiveStatus(outcome.status);
+        } else if (outcome.kind === 'not_found') {
+          setCampaign(null);
+          setDonations([]);
+          setNotFound(true);
         } else {
           setCampaign(null);
+          setDonations([]);
+          setLoadError(outcome.message);
         }
       })
-      .finally(() => setLoading(false));
-  }, [id, token]);
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [id, token, supabaseClient, reloadNonce]);
 
   useEffect(() => {
     if (user?.email) setReportEmail(user.email);
@@ -90,9 +110,12 @@ export function CampaignDetailPage() {
     setReportError(null);
     setReporting(true);
     try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
       if (token) headers.Authorization = `Bearer ${token}`;
-      const res = await fetch('/api/reports', {
+      const res = await fetchWithTimeout('/api/reports', {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -102,9 +125,9 @@ export function CampaignDetailPage() {
           reporterEmail: reportEmail,
         }),
       });
-      const data = await res.json();
+      const parsed = await parseJsonSafely<{ error?: string }>(res);
       if (!res.ok) {
-        setReportError(data.error || 'Unable to submit report.');
+        setReportError(parsed.data?.error || parsed.nonJsonError || 'Unable to submit report.');
         return;
       }
       setReportSuccess(true);
@@ -119,20 +142,72 @@ export function CampaignDetailPage() {
   if (loading) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-16 text-sm text-[#57534E] dark:text-stone-400">
-        Loading campaign...
+        {t('campaignDetail.loading')}
       </div>
     );
   }
 
-  if (!campaign) {
+  if (loadError) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-16 text-center">
-        <h1 className="font-display text-2xl font-semibold text-[#1C1917] dark:text-stone-100">
-          Campaign not found
-        </h1>
-        <Button asChild className="mt-6">
-          <Link to="/discover">{t('campaignDetail.backToDiscover')}</Link>
-        </Button>
+      <div className="mx-auto max-w-3xl px-4 py-16 text-center">
+        <div className="mx-auto max-w-lg rounded-2xl border border-amber-300 bg-amber-50/70 p-8 dark:border-amber-800 dark:bg-amber-950/30">
+          <AlertTriangle className="mx-auto h-10 w-10 text-amber-700 dark:text-amber-300" />
+          <h1 className="mt-4 font-display text-2xl font-semibold text-[#1C1917] dark:text-stone-100">
+            {t('campaignDetail.loadErrorTitle')}
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-[#57534E] dark:text-stone-300">
+            {loadError || t('campaignDetail.loadErrorBody')}
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Button type="button" onClick={() => setReloadNonce((n) => n + 1)}>
+              <RefreshCw className="h-4 w-4" />
+              {t('campaignDetail.retryBtn')}
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="/discover">{t('campaignDetail.backToDiscover')}</Link>
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (inactiveStatus && !campaign) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-16 text-center">
+        <div className="mx-auto max-w-lg rounded-2xl border border-[#E2DDD3] bg-white p-8 shadow-sm dark:border-stone-800 dark:bg-stone-900">
+          <AlertCircle className="mx-auto h-10 w-10 text-amber-700 dark:text-amber-400" />
+          <h1 className="mt-4 font-display text-2xl font-semibold text-[#1C1917] dark:text-stone-100">
+            {t('campaignDetail.inactiveTitle')}
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-[#57534E] dark:text-stone-400">
+            {t('campaignDetail.inactiveBody')}
+          </p>
+          <p className="mt-3 font-mono text-xs font-semibold text-[#065F46] dark:text-emerald-400">
+            {t(`statuses.${inactiveStatus}`) || inactiveStatus}
+          </p>
+          <Button asChild className="mt-6">
+            <Link to="/discover">{t('campaignDetail.backToDiscover')}</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (notFound || !campaign) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-16 text-center">
+        <div className="mx-auto max-w-lg rounded-2xl border border-[#E2DDD3] bg-white p-8 shadow-sm dark:border-stone-800 dark:bg-stone-900">
+          <h1 className="font-display text-2xl font-semibold text-[#1C1917] dark:text-stone-100">
+            {t('campaignDetail.notFoundTitle')}
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-[#57534E] dark:text-stone-400">
+            {t('campaignDetail.notFoundBody')}
+          </p>
+          <Button asChild className="mt-6">
+            <Link to="/discover">{t('campaignDetail.backToDiscover')}</Link>
+          </Button>
+        </div>
       </div>
     );
   }
@@ -152,6 +227,19 @@ export function CampaignDetailPage() {
         {t('campaignDetail.backToDiscover')}
       </Link>
 
+      {inactiveStatus && (
+        <div
+          role="alert"
+          className="mt-4 flex items-center gap-2.5 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-semibold text-[#991B1B] dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>
+            {t('campaignDetail.inactiveTitle')}: {t('campaignDetail.inactiveBody')} (
+            {t(`statuses.${inactiveStatus}`) || inactiveStatus})
+          </span>
+        </div>
+      )}
+
       <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-12">
         {/* Left column: Cover, Description, Updates timeline, Recent Donors */}
         <div className="space-y-8 lg:col-span-7">
@@ -165,11 +253,22 @@ export function CampaignDetailPage() {
                 <span className="font-mono">{campaign.publicCode}</span>
               </div>
             )}
-            <img
-              src={campaign.imageUrl}
-              alt={campaign.title[locale]}
-              className="aspect-[16/10] w-full object-cover"
-            />
+            {!imgError ? (
+              <img
+                src={campaign.imageUrl}
+                alt={campaign.title[locale]}
+                referrerPolicy="no-referrer"
+                onError={() => setImgError(true)}
+                className="aspect-[16/10] w-full object-cover"
+              />
+            ) : (
+              <div className="flex aspect-[16/10] w-full flex-col items-center justify-center bg-[#ECFDF5] p-6 text-center dark:bg-stone-800">
+                <ShieldCheck className="h-10 w-10 text-[#065F46] dark:text-emerald-400" />
+                <span className="mt-2 font-mono text-xs text-[#57534E] dark:text-stone-400">
+                  {campaign.publicCode}
+                </span>
+              </div>
+            )}
           </div>
 
           <div>
@@ -340,9 +439,15 @@ export function CampaignDetailPage() {
                 </span>
               </div>
 
-              <Button asChild size="lg" className="w-full">
-                <Link to={`/donate/${campaign.id}`}>{t('featured.viewCase')}</Link>
-              </Button>
+              {inactiveStatus ? (
+                <Button type="button" size="lg" className="w-full" disabled>
+                  {t('campaignDetail.inactiveTitle')}
+                </Button>
+              ) : (
+                <Button asChild size="lg" className="w-full">
+                  <Link to={`/donate/${campaign.id}`}>{t('featured.viewCase')}</Link>
+                </Button>
+              )}
 
               {/* Hybrid Verification Trust Card */}
               <div className="rounded-xl border border-[#065F46]/25 bg-[#ECFDF5]/60 p-4 dark:border-emerald-900 dark:bg-emerald-950/30">
@@ -390,14 +495,11 @@ export function CampaignDetailPage() {
         onClose={() => setPledgeTarget(null)}
         onPledgeSuccess={(updated) => {
           setCampaign((prev) => (prev ? { ...prev, ...updated } : updated));
-          if (id) {
-            fetch(`/api/cases/${id}`)
-              .then((r) => (r.ok ? r.json() : null))
-              .then((d) => {
-                if (d?.donations) setDonations(d.donations);
-              })
-              .catch(() => {});
-          }
+          fetchCampaignDetailSafe(id, { token, supabaseClient }).then((outcome) => {
+            if (outcome.kind === 'ok') {
+              setDonations(outcome.donations);
+            }
+          });
         }}
       />
 

@@ -232,7 +232,15 @@
     "reportDetails": "Détails précis",
     "reportEmail": "Votre email pour suivi",
     "reportSubmit": "Envoyer le signalement",
-    "reportSuccess": "Signalement transmis à l'équipe de modération. Merci pour votre vigilance."
+    "reportSuccess": "Signalement transmis à l'équipe de modération. Merci pour votre vigilance.",
+    "loading": "Chargement des détails de la campagne...",
+    "notFoundTitle": "Campagne introuvable",
+    "notFoundBody": "Aucune campagne ne correspond à cet identifiant. Elle a peut-être été supprimée ou le lien est incorrect.",
+    "inactiveTitle": "Campagne actuellement indisponible",
+    "inactiveBody": "Cette campagne n'est pas ouverte aux dons pour le moment (en attente de validation, clôturée ou rejetée).",
+    "loadErrorTitle": "Impossible de charger la campagne",
+    "loadErrorBody": "Une erreur temporaire de connexion ou du serveur a empêché le chargement. Veuillez réessayer.",
+    "retryBtn": "Réessayer"
   },
   "transparencyPage": {
     "eyebrow": "Redevabilité Financière",

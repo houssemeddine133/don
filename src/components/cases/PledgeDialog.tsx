@@ -16,6 +16,7 @@ import { Textarea } from '../ui/textarea';
 import { SimulatedCibCheckout } from './SimulatedCibCheckout';
 import { useI18n } from '../../i18n/I18nContext';
 import { useAuth } from '../../contexts/AuthContext';
+import { fetchWithTimeout, parseJsonSafely } from '../../lib/auth-client';
 import { DEMO_PAYMENT_NOTICE, FICTIONAL_CIB_TEST_PROFILES } from '../../lib/demo-cib';
 import { isStaffRole } from '../../lib/admin-rbac';
 import { formatDzd } from '../../lib/utils';
@@ -80,7 +81,7 @@ export function PledgeDialog({ selectedCase, onClose, onPledgeSuccess }: PledgeD
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!selectedCase || !token) return;
+    if (!selectedCase || !user) return;
 
     const numericAmount = Number(amountDzd);
     if (!Number.isFinite(numericAmount) || numericAmount < 500 || numericAmount > 10000000) {
@@ -91,12 +92,17 @@ export function PledgeDialog({ selectedCase, onClose, onPledgeSuccess }: PledgeD
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch('/api/pledges', {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
+      const res = await fetchWithTimeout('/api/pledges', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers,
         body: JSON.stringify({
           caseId: selectedCase.id,
           amountDzd: numericAmount,
@@ -107,9 +113,15 @@ export function PledgeDialog({ selectedCase, onClose, onPledgeSuccess }: PledgeD
           message: message.trim() || null,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || 'Unable to record contribution.');
+      const parsed = await parseJsonSafely<{
+        pledge?: DonationPledgeRecord;
+        updatedCase?: PublicBeneficiaryCase;
+        paymentIntent?: { providerMessage?: string; demoNotice?: string };
+        error?: string;
+      }>(res);
+      const data = parsed.data;
+      if (!res.ok || !data?.pledge || !data?.updatedCase) {
+        setError(data?.error || parsed.nonJsonError || 'Unable to record contribution.');
         return;
       }
       setReceipt(data.pledge);

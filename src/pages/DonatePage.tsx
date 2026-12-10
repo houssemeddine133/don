@@ -2,10 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   CreditCard,
   Printer,
+  RefreshCw,
   ShieldCheck,
   Users,
 } from 'lucide-react';
@@ -18,6 +20,9 @@ import { Textarea } from '../components/ui/textarea';
 import { SimulatedCibCheckout } from '../components/cases/SimulatedCibCheckout';
 import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../contexts/AuthContext';
+import { useSupabase } from '../contexts/SupabaseContext';
+import { fetchWithTimeout, parseJsonSafely } from '../lib/auth-client';
+import { fetchCampaignDetailSafe } from '../lib/campaign-client';
 import { DEMO_PAYMENT_NOTICE, FICTIONAL_CIB_TEST_PROFILES } from '../lib/demo-cib';
 import { isStaffRole } from '../lib/admin-rbac';
 import { formatDzd } from '../lib/utils';
@@ -35,9 +40,15 @@ export function DonatePage() {
   const { id } = useParams<{ id: string }>();
   const { t, locale } = useI18n();
   const { user, token, startPreviewSession } = useAuth();
+  const { client: supabaseClient } = useSupabase();
 
   const [campaign, setCampaign] = useState<PublicBeneficiaryCase | null>(null);
   const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [inactiveStatus, setInactiveStatus] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [imgError, setImgError] = useState(false);
   const [gateways, setGateways] = useState<PaymentGatewayStatus[]>([]);
 
   const [amountDzd, setAmountDzd] = useState('5000');
@@ -54,27 +65,53 @@ export function DonatePage() {
   const [demoNotice, setDemoNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!id) return;
+    let active = true;
+
     setLoading(true);
-    fetch(`/api/cases/${id}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.campaign) {
-          setCampaign(data.campaign);
-          setPledgeKind(data.campaign.donationType === 'sadaqah' ? 'sadaqah' : 'zakat');
+    setNotFound(false);
+    setInactiveStatus(null);
+    setLoadError(null);
+    setImgError(false);
+    setError(null);
+    setReceipt(null);
+    setProviderMessage(null);
+    setDemoNotice(null);
+
+    fetchCampaignDetailSafe(id, { token, supabaseClient })
+      .then((outcome) => {
+        if (!active) return;
+        if (outcome.kind === 'ok') {
+          setCampaign(outcome.campaign);
+          setPledgeKind(outcome.campaign.donationType === 'sadaqah' ? 'sadaqah' : 'zakat');
+          if (outcome.isInactiveForDonation) {
+            setInactiveStatus(outcome.campaign.status);
+          }
+        } else if (outcome.kind === 'inactive') {
+          setCampaign(null);
+          setInactiveStatus(outcome.status);
+        } else if (outcome.kind === 'not_found') {
+          setCampaign(null);
+          setNotFound(true);
         } else {
           setCampaign(null);
+          setLoadError(outcome.message);
         }
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (active) setLoading(false);
+      });
 
-    fetch('/api/payment-gateways')
+    fetch('/api/payment-gateways', { credentials: 'include' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data?.gateways) setGateways(data.gateways);
+        if (active && data?.gateways) setGateways(data.gateways);
       })
       .catch(() => {});
-  }, [id]);
+
+    return () => {
+      active = false;
+    };
+  }, [id, token, supabaseClient, reloadNonce]);
 
   const selectedGateway = gateways.find((g) => g.method === paymentMethod);
   const isDemoGateway =
@@ -88,7 +125,7 @@ export function DonatePage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!campaign || !token) return;
+    if (!campaign || !user || inactiveStatus) return;
 
     const numericAmount = Number(amountDzd);
     if (!Number.isFinite(numericAmount) || numericAmount < 500 || numericAmount > 10000000) {
@@ -99,12 +136,17 @@ export function DonatePage() {
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch('/api/pledges', {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
+      const res = await fetchWithTimeout('/api/pledges', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers,
         body: JSON.stringify({
           caseId: campaign.id,
           amountDzd: numericAmount,
@@ -115,9 +157,15 @@ export function DonatePage() {
           message: message.trim() || null,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || 'Unable to record contribution.');
+      const parsed = await parseJsonSafely<{
+        pledge?: DonationPledgeRecord;
+        updatedCase?: PublicBeneficiaryCase;
+        paymentIntent?: { providerMessage?: string; demoNotice?: string };
+        error?: string;
+      }>(res);
+      const data = parsed.data;
+      if (!res.ok || !data?.pledge) {
+        setError(data?.error || parsed.nonJsonError || 'Unable to record contribution.');
         return;
       }
       setReceipt(data.pledge);
@@ -136,20 +184,72 @@ export function DonatePage() {
   if (loading) {
     return (
       <div className="mx-auto max-w-5xl px-4 py-16 text-sm text-[#52525B] dark:text-stone-400">
-        Loading campaign...
+        {t('campaignDetail.loading')}
       </div>
     );
   }
 
-  if (!campaign) {
+  if (loadError) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-16 text-center">
-        <h1 className="font-display text-2xl font-semibold text-[#18181B] dark:text-stone-100">
-          Campaign not found
-        </h1>
-        <Button asChild className="mt-6">
-          <Link to="/discover">{t('campaignDetail.backToDiscover')}</Link>
-        </Button>
+      <div className="mx-auto max-w-3xl px-4 py-16 text-center">
+        <div className="mx-auto max-w-lg rounded-2xl border border-amber-300 bg-amber-50/70 p-8 dark:border-amber-800 dark:bg-amber-950/30">
+          <AlertTriangle className="mx-auto h-10 w-10 text-amber-700 dark:text-amber-300" />
+          <h1 className="mt-4 font-display text-2xl font-semibold text-[#18181B] dark:text-stone-100">
+            {t('campaignDetail.loadErrorTitle')}
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-[#52525B] dark:text-stone-300">
+            {loadError || t('campaignDetail.loadErrorBody')}
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Button type="button" onClick={() => setReloadNonce((n) => n + 1)}>
+              <RefreshCw className="h-4 w-4" />
+              {t('campaignDetail.retryBtn')}
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="/discover">{t('campaignDetail.backToDiscover')}</Link>
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (inactiveStatus && !campaign) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-16 text-center">
+        <div className="mx-auto max-w-lg rounded-2xl border border-[#E4E4E7] bg-white p-8 shadow-sm dark:border-stone-800 dark:bg-stone-900">
+          <AlertCircle className="mx-auto h-10 w-10 text-amber-700 dark:text-amber-400" />
+          <h1 className="mt-4 font-display text-2xl font-semibold text-[#18181B] dark:text-stone-100">
+            {t('campaignDetail.inactiveTitle')}
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-[#52525B] dark:text-stone-400">
+            {t('campaignDetail.inactiveBody')}
+          </p>
+          <p className="mt-3 font-mono text-xs font-semibold text-[#065F46] dark:text-emerald-400">
+            {t(`statuses.${inactiveStatus}`) || inactiveStatus}
+          </p>
+          <Button asChild className="mt-6">
+            <Link to="/discover">{t('campaignDetail.backToDiscover')}</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (notFound || !campaign) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-16 text-center">
+        <div className="mx-auto max-w-lg rounded-2xl border border-[#E4E4E7] bg-white p-8 shadow-sm dark:border-stone-800 dark:bg-stone-900">
+          <h1 className="font-display text-2xl font-semibold text-[#18181B] dark:text-stone-100">
+            {t('campaignDetail.notFoundTitle')}
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-[#52525B] dark:text-stone-400">
+            {t('campaignDetail.notFoundBody')}
+          </p>
+          <Button asChild className="mt-6">
+            <Link to="/discover">{t('campaignDetail.backToDiscover')}</Link>
+          </Button>
+        </div>
       </div>
     );
   }
@@ -187,6 +287,19 @@ export function DonatePage() {
         <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
         <span>{t('donatePage.demoBanner')}</span>
       </div>
+
+      {inactiveStatus && (
+        <div
+          role="alert"
+          className="mt-4 flex items-center gap-2.5 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-semibold text-[#991B1B] dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>
+            {t('campaignDetail.inactiveTitle')}: {t('campaignDetail.inactiveBody')} (
+            {t(`statuses.${inactiveStatus}`) || inactiveStatus})
+          </span>
+        </div>
+      )}
 
       <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
         {/* Left: Donation Form / Receipt */}
@@ -276,6 +389,20 @@ export function DonatePage() {
                     <Link to="/dashboard/donor">{t('footer.donorDashboard')}</Link>
                   </Button>
                 </div>
+              </CardContent>
+            </Card>
+          ) : inactiveStatus ? (
+            <Card>
+              <CardContent className="space-y-4 pt-6">
+                <h2 className="text-base font-semibold text-[#18181B] dark:text-stone-100">
+                  {t('campaignDetail.inactiveTitle')}
+                </h2>
+                <p className="text-sm leading-relaxed text-[#52525B] dark:text-stone-300">
+                  {t('campaignDetail.inactiveBody')}
+                </p>
+                <Button asChild>
+                  <Link to="/discover">{t('campaignDetail.backToDiscover')}</Link>
+                </Button>
               </CardContent>
             </Card>
           ) : !canDonate ? (
@@ -458,11 +585,22 @@ export function DonatePage() {
         {/* Right: Campaign Summary Sidebar */}
         <div className="lg:col-span-5">
           <Card className="sticky top-24 overflow-hidden">
-            <img
-              src={campaign.imageUrl}
-              alt={campaign.title[locale]}
-              className="aspect-[16/10] w-full object-cover"
-            />
+            {!imgError ? (
+              <img
+                src={campaign.imageUrl}
+                alt={campaign.title[locale]}
+                referrerPolicy="no-referrer"
+                onError={() => setImgError(true)}
+                className="aspect-[16/10] w-full object-cover"
+              />
+            ) : (
+              <div className="flex aspect-[16/10] w-full flex-col items-center justify-center bg-[#ECFDF5] p-6 text-center dark:bg-stone-800">
+                <ShieldCheck className="h-9 w-9 text-[#065F46] dark:text-emerald-400" />
+                <span className="mt-2 font-mono text-xs text-[#52525B] dark:text-stone-400">
+                  {campaign.publicCode}
+                </span>
+              </div>
+            )}
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between text-xs text-[#52525B] dark:text-stone-400">
                 <span className="font-mono font-semibold text-[#065F46] dark:text-emerald-400">

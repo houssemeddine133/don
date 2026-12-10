@@ -1061,11 +1061,62 @@ export function listOrganizerCampaigns(organizerId: string): PublicBeneficiaryCa
 }
 
 export function getCampaignById(idOrCode: string): PublicBeneficiaryCase | null {
+  const clean = idOrCode.trim();
+  if (!clean) return null;
   const db = getDb();
   const row = db
-    .prepare('SELECT * FROM campaigns WHERE id = ? OR public_code = ?')
-    .get(idOrCode, idOrCode) as Record<string, unknown> | undefined;
+    .prepare('SELECT * FROM campaigns WHERE LOWER(id) = LOWER(?) OR LOWER(public_code) = LOWER(?) LIMIT 1')
+    .get(clean, clean) as Record<string, unknown> | undefined;
   return row ? mapCampaignRow(db, row, true) : null;
+}
+
+export function upsertMirroredCampaign(campaign: PublicBeneficiaryCase): PublicBeneficiaryCase {
+  const db = getDb();
+  const existing = getCampaignById(campaign.id) || getCampaignById(campaign.publicCode);
+  if (existing) {
+    return existing;
+  }
+
+  const now = new Date().toISOString();
+  db.prepare(`
+    INSERT OR IGNORE INTO campaigns (
+      id, public_code, organizer_id, organizer_name, category, country, wilaya,
+      urgency, donation_type, title_en, title_fr, title_ar,
+      summary_en, summary_fr, summary_ar, target_amount_dzd, pledged_amount_dzd,
+      base_donors_count, household_dependents, beneficiaries_helped, status, is_featured,
+      auto_check_score, verification_notes, image_url, verified_at, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    campaign.id,
+    campaign.publicCode,
+    campaign.organizerId || null,
+    campaign.organizerName || 'Sadaqati Verified Desk',
+    campaign.category,
+    campaign.country || 'Algeria',
+    campaign.wilaya || 'Algiers',
+    campaign.urgency || 'normal',
+    campaign.donationType || 'both',
+    campaign.title.en,
+    campaign.title.fr,
+    campaign.title.ar,
+    campaign.summary.en,
+    campaign.summary.fr,
+    campaign.summary.ar,
+    Math.max(1, Math.round(campaign.targetAmountDzd)),
+    Math.max(0, Math.round(campaign.pledgedAmountDzd)),
+    Math.max(0, Math.round(campaign.donorsCount)),
+    Math.max(1, Math.round(campaign.householdDependents)),
+    Math.max(1, Math.round(campaign.beneficiariesHelped || campaign.householdDependents)),
+    campaign.status,
+    campaign.isFeatured ? 1 : 0,
+    campaign.autoCheckScore ?? 95,
+    campaign.verificationNotes || null,
+    campaign.imageUrl || '/src/assets/images/hero_algeria_solidarity_1795735338721.jpg',
+    campaign.verifiedAt || now.slice(0, 10),
+    campaign.createdAt || now
+  );
+
+  return getCampaignById(campaign.id) || campaign;
 }
 
 export function getNextCampaignSequence(): number {
