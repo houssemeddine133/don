@@ -85,6 +85,7 @@ import {
 import { mergeCampaignCollections } from './src/lib/vercel-routing.ts';
 import {
   ALL_ADMIN_PERMISSIONS,
+  buildSupabaseUserProfile,
   hasAdminPermission,
   isStaffRole,
   normalizeEmail,
@@ -175,6 +176,37 @@ function resolvePublicRequestOrigin(req: Request): string | undefined {
     return process.env.APP_URL.replace(/\/+$/, '');
   }
   return safeForwardedHost ? `${proto}://${safeForwardedHost}` : undefined;
+}
+
+async function findSupabaseAdminRoleRow(
+  reader: NonNullable<ReturnType<typeof createServerSupabaseAdmin>>,
+  userId: string,
+  email: string
+): Promise<Record<string, unknown> | null> {
+  try {
+    const byId = await reader
+      .from('admin_roles')
+      .select('*')
+      .eq('user_id', userId)
+      .limit(1);
+    if (!byId.error && Array.isArray(byId.data) && byId.data.length > 0) {
+      return byId.data[0] as Record<string, unknown>;
+    }
+    const normalized = normalizeEmail(email);
+    if (normalized) {
+      const byEmail = await reader
+        .from('admin_roles')
+        .select('*')
+        .ilike('email', normalized)
+        .limit(1);
+      if (!byEmail.error && Array.isArray(byEmail.data) && byEmail.data.length > 0) {
+        return byEmail.data[0] as Record<string, unknown>;
+      }
+    }
+  } catch {
+    // Fallback safely if admin_roles table or RLS is unavailable
+  }
+  return null;
 }
 
 const __filename = fileURLToPath(import.meta.url);
@@ -483,72 +515,39 @@ async function resolveSession(req: Request): Promise<SessionPayload | null> {
         let adminRoleRow: Record<string, unknown> | null = null;
 
         if (profileReader) {
-          const [profRes, adminRes] = await Promise.all([
+          const [profRes, adminRow] = await Promise.all([
             profileReader
               .from('profiles')
               .select('role, full_name, wilaya, country, preferred_locale, organizer_approved, account_status')
               .eq('id', data.user.id)
               .maybeSingle(),
-            profileReader
-              .from('admin_roles')
-              .select('*')
-              .or(`user_id.eq.${data.user.id},email.eq.${userEmail}`)
-              .maybeSingle(),
+            findSupabaseAdminRoleRow(profileReader, data.user.id, userEmail),
           ]);
           profileRow = profRes.data;
-          adminRoleRow = adminRes.data;
+          adminRoleRow = adminRow;
         }
 
-        if (profileRow?.account_status === 'suspended') return null;
-        if (adminRoleRow && adminRoleRow.is_active === false) return null;
-
-        const isOwner = userEmail === ownerEmail;
-        const meta = (data.user.user_metadata || {}) as Record<string, unknown>;
-        const metaRoleRaw = String(meta.role || '');
-        const safeMetaRole: UserRole =
-          metaRoleRaw === 'organizer' || metaRoleRaw === 'beneficiary' || metaRoleRaw === 'donor'
-            ? metaRoleRaw
-            : 'donor';
-        let role: UserRole = (profileRow?.role as UserRole) || safeMetaRole;
-        let adminPermissions: AdminPermission[] | undefined;
-        let isPlatformOwner = false;
-
-        if (isOwner) {
-          role = 'super_admin';
-          adminPermissions = [...ALL_ADMIN_PERMISSIONS];
-          isPlatformOwner = true;
-        } else if (adminRoleRow && adminRoleRow.is_active) {
-          role = (adminRoleRow.admin_role === 'super_admin' ? 'admin' : adminRoleRow.admin_role) as AdminStaffRole;
-          adminPermissions = sanitizePermissionsForRole(
-            role === 'moderator' ? 'moderator' : 'admin',
-            Array.isArray(adminRoleRow.permissions) ? (adminRoleRow.permissions as string[]) : undefined
-          );
-        } else if (role === 'super_admin') {
-          role = 'donor';
+        const resolved = buildSupabaseUserProfile({
+          supaUser: data.user,
+          profileRow,
+          adminRoleRow,
+          ownerEmail,
+        });
+        if (!resolved.profile) {
+          return null;
         }
-
-        const localeRaw = String(profileRow?.preferred_locale || meta.preferred_locale || 'ar');
-        const preferredLocale: Locale =
-          localeRaw === 'fr' || localeRaw === 'en' ? localeRaw : 'ar';
 
         return {
-          userId: data.user.id,
-          email: userEmail,
-          role,
-          adminPermissions,
-          isPlatformOwner,
-          fullName: String(profileRow?.full_name || meta.full_name || data.user.email || 'Member'),
-          wilaya: profileRow?.wilaya
-            ? String(profileRow.wilaya)
-            : meta.wilaya
-              ? String(meta.wilaya)
-              : null,
-          country: String(profileRow?.country || meta.country || 'Algeria'),
-          preferredLocale,
-          organizerApproved:
-            profileRow?.organizer_approved !== undefined
-              ? Boolean(profileRow.organizer_approved)
-              : role !== 'organizer',
+          userId: resolved.profile.id,
+          email: resolved.profile.email,
+          role: resolved.profile.role,
+          adminPermissions: resolved.profile.adminPermissions,
+          isPlatformOwner: resolved.profile.isPlatformOwner,
+          fullName: resolved.profile.fullName,
+          wilaya: resolved.profile.wilaya,
+          country: resolved.profile.country,
+          preferredLocale: resolved.profile.preferredLocale,
+          organizerApproved: resolved.profile.organizerApproved,
           exp: Date.now() + 1000 * 60 * 60,
         };
       }
@@ -1683,84 +1682,32 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
         let profileRow: Record<string, unknown> | null = null;
         let adminRoleRow: Record<string, unknown> | null = null;
         if (profileReader) {
-          const [profRes, adminRes] = await Promise.all([
+          const [profRes, adminRow] = await Promise.all([
             profileReader
               .from('profiles')
               .select('role, full_name, wilaya, country, preferred_locale, organizer_approved, account_status, created_at')
               .eq('id', data.user.id)
               .maybeSingle(),
-            profileReader
-              .from('admin_roles')
-              .select('*')
-              .or(`user_id.eq.${data.user.id},email.eq.${email}`)
-              .maybeSingle(),
+            findSupabaseAdminRoleRow(profileReader, data.user.id, email),
           ]);
           profileRow = profRes.data;
-          adminRoleRow = adminRes.data;
+          adminRoleRow = adminRow;
         }
 
-        if (profileRow?.account_status === 'suspended') {
-          res.status(403).json({ error: 'This account has been suspended by an administrator.' });
+        const resolved = buildSupabaseUserProfile({
+          supaUser: data.user,
+          profileRow,
+          adminRoleRow,
+          ownerEmail: getPlatformOwnerEmail(),
+        });
+
+        if (!resolved.profile) {
+          res.status(403).json({ error: resolved.blockedError || 'Account access denied.' });
           return;
         }
-        if (adminRoleRow && adminRoleRow.is_active === false) {
-          res.status(403).json({ error: 'This administrator account has been deactivated by the Super Admin.' });
-          return;
-        }
 
-        const ownerEmail = getPlatformOwnerEmail();
-        const isOwner = email === ownerEmail;
-        const meta = (data.user.user_metadata || {}) as Record<string, unknown>;
-        const metaRoleRaw = String(meta.role || '');
-        const safeMetaRole: UserRole =
-          metaRoleRaw === 'organizer' || metaRoleRaw === 'beneficiary' || metaRoleRaw === 'donor'
-            ? metaRoleRaw
-            : 'donor';
-        let resolvedRole: UserRole = (profileRow?.role as UserRole) || safeMetaRole;
-        let adminPermissions: AdminPermission[] | undefined;
-        let isPlatformOwner = false;
-
-        if (isOwner) {
-          resolvedRole = 'super_admin';
-          adminPermissions = [...ALL_ADMIN_PERMISSIONS];
-          isPlatformOwner = true;
-        } else if (adminRoleRow && adminRoleRow.is_active) {
-          resolvedRole = (
-            adminRoleRow.admin_role === 'super_admin' ? 'admin' : adminRoleRow.admin_role
-          ) as AdminStaffRole;
-          adminPermissions = sanitizePermissionsForRole(
-            resolvedRole === 'moderator' ? 'moderator' : 'admin',
-            Array.isArray(adminRoleRow.permissions) ? (adminRoleRow.permissions as string[]) : undefined
-          );
-        } else if (resolvedRole === 'super_admin') {
-          resolvedRole = 'donor';
-        }
-
-        const localeRaw = String(profileRow?.preferred_locale || meta.preferred_locale || 'ar');
-        const preferredLocale: Locale =
-          localeRaw === 'fr' || localeRaw === 'en' ? localeRaw : 'ar';
-
-        const profile: UserProfile = {
-          id: data.user.id,
-          email,
-          role: resolvedRole,
-          adminPermissions,
-          isPlatformOwner,
-          fullName: String(profileRow?.full_name || meta.full_name || email),
-          wilaya: profileRow?.wilaya
-            ? String(profileRow.wilaya)
-            : meta.wilaya
-              ? String(meta.wilaya)
-              : null,
-          country: String(profileRow?.country || meta.country || 'Algeria'),
-          preferredLocale,
-          organizerApproved:
-            profileRow?.organizer_approved !== undefined
-              ? Boolean(profileRow.organizer_approved)
-              : resolvedRole !== 'organizer',
-          accountStatus: (profileRow?.account_status as AccountStatus) || 'active',
-          createdAt: String(profileRow?.created_at || data.user.created_at || new Date().toISOString()),
-        };
+        const profile = resolved.profile;
+        const resolvedRole = profile.role;
 
         if ((supabaseAdmin || profileReader) && !profileRow) {
           const writer = supabaseAdmin || profileReader!;

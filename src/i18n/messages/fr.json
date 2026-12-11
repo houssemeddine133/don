@@ -386,7 +386,8 @@
     "invalidRecoveryLinkTitle": "Lien de réinitialisation invalide ou expiré",
     "invalidRecoveryLinkBody": "Ce lien de réinitialisation est manquant, invalide, expiré ou déjà utilisé. Veuillez demander un nouveau lien.",
     "requestNewResetLinkBtn": "Demander un nouveau lien",
-    "verifyingRecoverySession": "Vérification du lien de récupération..."
+    "verifyingRecoverySession": "Vérification du lien de récupération...",
+    "recoveringAccountFor": "Compte vérifié :"
   },
   "organizer": {
     "title": "Tableau de Bord Organisateur",

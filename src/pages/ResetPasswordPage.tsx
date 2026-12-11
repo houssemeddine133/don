@@ -199,6 +199,17 @@ export function ResetPasswordPage() {
             </div>
           ) : (
             <form onSubmit={handleSubmit} noValidate className="space-y-4">
+              {supabaseSession?.user?.email && (
+                <div
+                  data-testid="reset-password-verified-email"
+                  className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-[#065F46] dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300"
+                >
+                  <span className="font-medium">{t('auth.recoveringAccountFor')} </span>
+                  <span className="font-semibold" dir="ltr">
+                    {supabaseSession.user.email}
+                  </span>
+                </div>
+              )}
               <div className="space-y-1.5">
                 <Label htmlFor="reset-new-password">{t('auth.newPassword')}</Label>
                 <div className="relative">

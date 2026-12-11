@@ -1,4 +1,11 @@
-import type { AdminPermission, AdminStaffRole, UserRole } from '../types/database';
+import type {
+  AccountStatus,
+  AdminPermission,
+  AdminStaffRole,
+  Locale,
+  UserProfile,
+  UserRole,
+} from '../types/database';
 
 export const INITIAL_SUPER_ADMIN_EMAIL = 'houssemmaamar65@gmail.com';
 
@@ -120,6 +127,104 @@ export function hasAdminPermission(
   if (user.role === 'super_admin') return true;
   const effective = resolveEffectivePermissions(user.role, user.adminPermissions);
   return effective.includes(permission);
+}
+
+export interface SupabaseAuthUserLike {
+  id: string;
+  email?: string | null;
+  user_metadata?: Record<string, unknown> | null;
+  created_at?: string | null;
+}
+
+export function buildSupabaseUserProfile(params: {
+  supaUser: SupabaseAuthUserLike;
+  profileRow?: Record<string, unknown> | null;
+  adminRoleRow?: Record<string, unknown> | null;
+  ownerEmail?: string;
+}): { profile: UserProfile | null; blockedError?: string } {
+  const { supaUser, profileRow, adminRoleRow } = params;
+  const email = normalizeEmail(supaUser.email || '');
+  const ownerEmail = normalizeEmail(params.ownerEmail || INITIAL_SUPER_ADMIN_EMAIL);
+  const isOwner = Boolean(email && email === ownerEmail);
+
+  if (!isOwner && profileRow?.account_status === 'suspended') {
+    return {
+      profile: null,
+      blockedError: 'This account has been suspended by an administrator.',
+    };
+  }
+  if (!isOwner && adminRoleRow && adminRoleRow.is_active === false) {
+    return {
+      profile: null,
+      blockedError: 'This administrator account has been deactivated by the Super Admin.',
+    };
+  }
+
+  const meta = (supaUser.user_metadata || {}) as Record<string, unknown>;
+  const rawMetaRole = String(meta.role || 'donor');
+  const safeMetaRole: UserRole =
+    rawMetaRole === 'organizer' || rawMetaRole === 'beneficiary' || rawMetaRole === 'donor'
+      ? rawMetaRole
+      : 'donor';
+
+  let resolvedRole: UserRole = (profileRow?.role as UserRole) || safeMetaRole;
+  let adminPermissions: AdminPermission[] | undefined;
+  let isPlatformOwner = false;
+
+  if (isOwner) {
+    resolvedRole = 'super_admin';
+    adminPermissions = [...ALL_ADMIN_PERMISSIONS];
+    isPlatformOwner = true;
+  } else if (adminRoleRow && adminRoleRow.is_active !== false) {
+    const delegatedRole: 'admin' | 'moderator' =
+      adminRoleRow.admin_role === 'moderator' ? 'moderator' : 'admin';
+    resolvedRole = delegatedRole;
+    adminPermissions = sanitizePermissionsForRole(
+      delegatedRole,
+      Array.isArray(adminRoleRow.permissions) ? (adminRoleRow.permissions as string[]) : undefined
+    );
+  } else if (resolvedRole === 'admin' || resolvedRole === 'moderator') {
+    adminPermissions = resolveEffectivePermissions(resolvedRole);
+  } else if (resolvedRole === 'super_admin') {
+    resolvedRole = 'donor';
+  }
+
+  const preferredLocaleRaw = String(profileRow?.preferred_locale || meta.preferred_locale || 'ar');
+  const preferredLocale: Locale =
+    preferredLocaleRaw === 'fr' || preferredLocaleRaw === 'en' ? preferredLocaleRaw : 'ar';
+
+  const accountStatus: AccountStatus = isOwner
+    ? 'active'
+    : (profileRow?.account_status as AccountStatus) || 'active';
+
+  const organizerApproved = isOwner
+    ? true
+    : profileRow?.organizer_approved !== undefined
+      ? Boolean(profileRow.organizer_approved)
+      : resolvedRole !== 'organizer';
+
+  return {
+    profile: {
+      id: supaUser.id,
+      email,
+      role: resolvedRole,
+      adminPermissions,
+      isPlatformOwner,
+      fullName: String(profileRow?.full_name || meta.full_name || email || 'Member'),
+      wilaya: profileRow?.wilaya
+        ? String(profileRow.wilaya)
+        : meta.wilaya
+          ? String(meta.wilaya)
+          : null,
+      country: String(profileRow?.country || meta.country || 'Algeria'),
+      preferredLocale,
+      organizerApproved,
+      accountStatus,
+      createdAt: String(
+        profileRow?.created_at || supaUser.created_at || new Date().toISOString()
+      ),
+    },
+  };
 }
 
 export function validateAdminMutationGuard(params: {

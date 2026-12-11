@@ -386,7 +386,8 @@
     "invalidRecoveryLinkTitle": "Recovery Link Invalid or Expired",
     "invalidRecoveryLinkBody": "This password reset link is missing, invalid, expired, or has already been used. Please request a new reset link.",
     "requestNewResetLinkBtn": "Request New Reset Link",
-    "verifyingRecoverySession": "Verifying your recovery link..."
+    "verifyingRecoverySession": "Verifying your recovery link...",
+    "recoveringAccountFor": "Verified account:"
   },
   "organizer": {
     "title": "Campaign Organizer Dashboard",

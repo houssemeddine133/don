@@ -386,7 +386,8 @@
     "invalidRecoveryLinkTitle": "رابط الاستعادة غير صالح أو منتهي الصلاحية",
     "invalidRecoveryLinkBody": "رابط إعادة تعيين كلمة المرور مفقود أو غير صالح أو منتهي الصلاحية أو تم استخدامه مسبقاً. يرجى طلب رابط جديد.",
     "requestNewResetLinkBtn": "طلب رابط إعادة تعيين جديد",
-    "verifyingRecoverySession": "جارٍ التحقق من رابط الاستعادة..."
+    "verifyingRecoverySession": "جارٍ التحقق من رابط الاستعادة...",
+    "recoveringAccountFor": "الحساب المُتحقّق منه:"
   },
   "organizer": {
     "title": "لوحة منظم الحملات الخيرية",

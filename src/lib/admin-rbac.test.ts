@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   ALL_ADMIN_PERMISSIONS,
   INITIAL_SUPER_ADMIN_EMAIL,
+  buildSupabaseUserProfile,
   hasAdminPermission,
   isStaffRole,
   resolveEffectivePermissions,
@@ -111,4 +112,69 @@ test('validateAdminMutationGuard prevents non-super-admins, self-modification, a
     requestedNewRole: 'moderator',
   });
   assert.equal(valid.allowed, true);
+});
+
+test('buildSupabaseUserProfile preserves Platform Owner Super Admin identity, ID, and all permissions', () => {
+  const ownerId = '8f3c6f2e-1111-4444-8888-abcdef123456';
+  const result = buildSupabaseUserProfile({
+    supaUser: {
+      id: ownerId,
+      email: 'HoussemMaamar65@gmail.com',
+      user_metadata: { role: 'donor', full_name: 'Houssem Maamar' },
+    },
+    profileRow: {
+      role: 'donor',
+      full_name: 'Platform Owner',
+      account_status: 'active',
+      preferred_locale: 'ar',
+    },
+    adminRoleRow: null,
+  });
+
+  assert.ok(result.profile);
+  assert.equal(result.profile.id, ownerId);
+  assert.equal(result.profile.email, INITIAL_SUPER_ADMIN_EMAIL);
+  assert.equal(result.profile.role, 'super_admin');
+  assert.equal(result.profile.isPlatformOwner, true);
+  assert.equal(result.profile.adminPermissions?.length, ALL_ADMIN_PERMISSIONS.length);
+  assert.equal(result.profile.accountStatus, 'active');
+});
+
+test('buildSupabaseUserProfile preserves delegated admin and moderator permissions and blocks deactivated admins', () => {
+  const adminId = '2a7e4b10-2222-4444-9999-abcdef654321';
+  const delegated = buildSupabaseUserProfile({
+    supaUser: {
+      id: adminId,
+      email: 'ops-admin@sadaqati.dz',
+    },
+    profileRow: { role: 'donor', full_name: 'Ops Admin', preferred_locale: 'fr' },
+    adminRoleRow: {
+      admin_role: 'admin',
+      permissions: ['manage_campaigns', 'verify_documents', 'manage_admins'],
+      is_active: true,
+    },
+  });
+
+  assert.ok(delegated.profile);
+  assert.equal(delegated.profile.id, adminId);
+  assert.equal(delegated.profile.role, 'admin');
+  assert.equal(delegated.profile.isPlatformOwner, false);
+  assert.deepEqual(delegated.profile.adminPermissions, ['manage_campaigns', 'verify_documents']);
+
+  const deactivated = buildSupabaseUserProfile({
+    supaUser: { id: adminId, email: 'ops-admin@sadaqati.dz' },
+    profileRow: { role: 'admin' },
+    adminRoleRow: { admin_role: 'admin', is_active: false },
+  });
+  assert.equal(deactivated.profile, null);
+  assert.ok(deactivated.blockedError?.includes('deactivated'));
+
+  // Non-owner cannot claim super_admin via profile row
+  const spoofed = buildSupabaseUserProfile({
+    supaUser: { id: '33333333-3333-4333-8333-333333333333', email: 'rogue@example.com' },
+    profileRow: { role: 'super_admin' },
+    adminRoleRow: null,
+  });
+  assert.equal(spoofed.profile?.role, 'donor');
+  assert.equal(spoofed.profile?.isPlatformOwner, false);
 });

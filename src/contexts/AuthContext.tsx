@@ -1,9 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import type {
-  AccountStatus,
-  AdminPermission,
-  AdminStaffRole,
   Locale,
   UserProfile,
   UserRole,
@@ -11,10 +8,8 @@ import type {
 import { useSupabase } from './SupabaseContext';
 import { getConfiguredPublicSiteUrl, getSupabaseProjectHost } from '../lib/supabase';
 import {
-  ALL_ADMIN_PERMISSIONS,
-  INITIAL_SUPER_ADMIN_EMAIL,
+  buildSupabaseUserProfile,
   normalizeEmail,
-  sanitizePermissionsForRole,
 } from '../lib/admin-rbac';
 import {
   classifyNetworkFailure,
@@ -84,67 +79,6 @@ function isApiFallbackStatus(status: number): boolean {
   return status === 404 || status === 405 || status >= 502;
 }
 
-function buildProfileFromSupabaseUser(
-  supaUser: SupabaseUser,
-  profileRow?: Record<string, unknown> | null,
-  adminRoleRow?: Record<string, unknown> | null
-): UserProfile {
-  const email = normalizeEmail(supaUser.email || '');
-  const meta = (supaUser.user_metadata || {}) as Record<string, unknown>;
-  const isOwner = email === normalizeEmail(INITIAL_SUPER_ADMIN_EMAIL);
-  const rawMetaRole = String(meta.role || 'donor');
-  const safeMetaRole: UserRole =
-    rawMetaRole === 'organizer' || rawMetaRole === 'beneficiary' || rawMetaRole === 'donor'
-      ? rawMetaRole
-      : 'donor';
-
-  let resolvedRole: UserRole = (profileRow?.role as UserRole) || safeMetaRole;
-  let adminPermissions: AdminPermission[] | undefined;
-  let isPlatformOwner = false;
-
-  if (isOwner) {
-    resolvedRole = 'super_admin';
-    adminPermissions = [...ALL_ADMIN_PERMISSIONS];
-    isPlatformOwner = true;
-  } else if (adminRoleRow && adminRoleRow.is_active) {
-    resolvedRole = (
-      adminRoleRow.admin_role === 'super_admin' ? 'admin' : adminRoleRow.admin_role
-    ) as AdminStaffRole;
-    adminPermissions = sanitizePermissionsForRole(
-      resolvedRole === 'moderator' ? 'moderator' : 'admin',
-      Array.isArray(adminRoleRow.permissions) ? (adminRoleRow.permissions as string[]) : undefined
-    );
-  } else if (resolvedRole === 'super_admin') {
-    resolvedRole = 'donor';
-  }
-
-  const preferredLocaleRaw = String(profileRow?.preferred_locale || meta.preferred_locale || 'ar');
-  const preferredLocale: Locale =
-    preferredLocaleRaw === 'fr' || preferredLocaleRaw === 'en' ? preferredLocaleRaw : 'ar';
-
-  return {
-    id: supaUser.id,
-    email,
-    role: resolvedRole,
-    adminPermissions,
-    isPlatformOwner,
-    fullName: String(profileRow?.full_name || meta.full_name || email),
-    wilaya: profileRow?.wilaya
-      ? String(profileRow.wilaya)
-      : meta.wilaya
-        ? String(meta.wilaya)
-        : null,
-    country: String(profileRow?.country || meta.country || 'Algeria'),
-    preferredLocale,
-    organizerApproved:
-      profileRow?.organizer_approved !== undefined
-        ? Boolean(profileRow.organizer_approved)
-        : resolvedRole !== 'organizer',
-    accountStatus: (profileRow?.account_status as AccountStatus) || 'active',
-    createdAt: String(profileRow?.created_at || supaUser.created_at || new Date().toISOString()),
-  };
-}
-
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Token kept strictly in React memory + HttpOnly server cookie (never localStorage)
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -179,16 +113,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             .maybeSingle(),
           supabaseClient
             .from('admin_roles')
-            .select('admin_role, permissions, is_active')
+            .select('admin_role, permissions, is_active, is_platform_owner')
             .eq('user_id', supaUser.id)
-            .maybeSingle(),
+            .limit(1),
         ]);
 
         if (profRes.status === 'fulfilled' && !profRes.value.error) {
           profileRow = (profRes.value.data as Record<string, unknown> | null) ?? null;
         }
-        if (adminRes.status === 'fulfilled' && !adminRes.value.error) {
-          adminRoleRow = (adminRes.value.data as Record<string, unknown> | null) ?? null;
+        if (
+          adminRes.status === 'fulfilled' &&
+          !adminRes.value.error &&
+          Array.isArray(adminRes.value.data) &&
+          adminRes.value.data.length > 0
+        ) {
+          adminRoleRow = adminRes.value.data[0] as Record<string, unknown>;
+        } else if (supaUser.email) {
+          const emailRes = await supabaseClient
+            .from('admin_roles')
+            .select('admin_role, permissions, is_active, is_platform_owner')
+            .ilike('email', normalizeEmail(supaUser.email))
+            .limit(1);
+          if (!emailRes.error && Array.isArray(emailRes.data) && emailRes.data.length > 0) {
+            adminRoleRow = emailRes.data[0] as Record<string, unknown>;
+          }
         }
       }
 
@@ -225,14 +173,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const { profileRow, adminRoleRow } = await fetchSupabaseProfileAndRole(supabaseSession.user);
       if (!active) return;
 
-      if (profileRow?.account_status === 'suspended' || (adminRoleRow && adminRoleRow.is_active === false)) {
+      const resolved = buildSupabaseUserProfile({
+        supaUser: supabaseSession.user,
+        profileRow,
+        adminRoleRow,
+      });
+
+      if (!resolved.profile) {
         await supabaseClient?.auth.signOut().catch(() => {});
         setUser(null);
         setToken(null);
         return;
       }
 
-      setUser(buildProfileFromSupabaseUser(supabaseSession.user, profileRow, adminRoleRow));
+      setUser(resolved.profile);
       setToken(supabaseSession.access_token);
     }
 
@@ -308,20 +262,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         const { profileRow, adminRoleRow } = await fetchSupabaseProfileAndRole(data.user);
+        const resolved = buildSupabaseUserProfile({
+          supaUser: data.user,
+          profileRow,
+          adminRoleRow,
+        });
 
-        if (profileRow?.account_status === 'suspended') {
-          await supabaseClient.auth.signOut().catch(() => {});
-          return { ok: false, error: 'This account has been suspended by an administrator.' };
-        }
-        if (adminRoleRow && adminRoleRow.is_active === false) {
+        if (!resolved.profile) {
           await supabaseClient.auth.signOut().catch(() => {});
           return {
             ok: false,
-            error: 'This administrator account has been deactivated by the Super Admin.',
+            error: resolved.blockedError || 'Account access denied.',
           };
         }
 
-        const profile = buildProfileFromSupabaseUser(data.user, profileRow, adminRoleRow);
+        const profile = resolved.profile;
         lastRestoredKeyRef.current = `sb:${data.session.access_token}`;
         setUser(profile);
         setToken(data.session.access_token);
@@ -403,7 +358,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             // Trigger 008 creates the profile if direct upsert is blocked by RLS
           }
 
-          const profile = buildProfileFromSupabaseUser(signUpData.user);
+          const resolved = buildSupabaseUserProfile({ supaUser: signUpData.user });
+          const profile = resolved.profile!;
           lastRestoredKeyRef.current = `sb:${signUpData.session.access_token}`;
           setUser(profile);
           setToken(signUpData.session.access_token);
