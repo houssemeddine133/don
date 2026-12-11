@@ -2,9 +2,13 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   classifyNetworkFailure,
+  extractUrlAuthError,
+  hasAuthCallbackParams,
+  isSupabaseDuplicateSignupUser,
   mapHttpStatusError,
   mapSupabaseAuthError,
   parseJsonSafely,
+  resolveEmailRedirectUrl,
 } from './auth-client';
 
 describe('parseJsonSafely', () => {
@@ -87,3 +91,46 @@ describe('mapSupabaseAuthError & mapHttpStatusError', () => {
     assert.ok(mapHttpStatusError(503).toLowerCase().includes('unavailable'));
   });
 });
+
+describe('Supabase callback URL & signup helpers', () => {
+  it('extracts expired OTP error from query or hash', () => {
+    const fromQuery = extractUrlAuthError(
+      '?error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired',
+      ''
+    );
+    assert.ok(fromQuery?.toLowerCase().includes('expired'));
+
+    const fromHash = extractUrlAuthError(
+      '',
+      '#error=access_denied&error_description=User+cancelled+login'
+    );
+    assert.equal(fromHash, 'User cancelled login');
+    assert.equal(extractUrlAuthError('', ''), null);
+  });
+
+  it('detects PKCE/hash callback parameters', () => {
+    assert.equal(hasAuthCallbackParams('?code=abc123', ''), true);
+    assert.equal(hasAuthCallbackParams('', '#access_token=jwt&refresh_token=ref'), true);
+    assert.equal(hasAuthCallbackParams('?confirmed=1', ''), false);
+  });
+
+  it('resolves valid production emailRedirectTo URLs and ignores invalid origins', () => {
+    assert.equal(
+      resolveEmailRedirectUrl('https://sadaqati.vercel.app/', '/login'),
+      'https://sadaqati.vercel.app/login'
+    );
+    assert.equal(
+      resolveEmailRedirectUrl('https://sadaqati.vercel.app', 'auth/callback'),
+      'https://sadaqati.vercel.app/auth/callback'
+    );
+    assert.equal(resolveEmailRedirectUrl('file://localhost', '/login'), undefined);
+    assert.equal(resolveEmailRedirectUrl(undefined, '/login'), undefined);
+  });
+
+  it('detects duplicate Supabase signups when identities array is empty', () => {
+    assert.equal(isSupabaseDuplicateSignupUser({ identities: [] }), true);
+    assert.equal(isSupabaseDuplicateSignupUser({ identities: [{ id: '1' }] }), false);
+    assert.equal(isSupabaseDuplicateSignupUser(null), false);
+  });
+});
+

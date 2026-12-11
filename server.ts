@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express, { type Request, type Response, type NextFunction } from 'express';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -75,10 +76,12 @@ import { getPaymentGatewayStatuses, prepareDonationPayment } from './server/paym
 import {
   createServerSupabaseAdmin,
   createServerSupabaseAnon,
+  createServerSupabaseForToken,
   getServerSupabaseUrl,
   isServerSupabaseAnonConfigured,
   isServerSupabaseConfigured,
 } from './src/lib/supabase/server.ts';
+import { mergeCampaignCollections } from './src/lib/vercel-routing.ts';
 import {
   ALL_ADMIN_PERMISSIONS,
   hasAdminPermission,
@@ -142,11 +145,15 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const IS_VERCEL = Boolean(process.env.VERCEL || process.env.VERCEL_ENV || process.env.NOW_REGION);
 const PORT = Number(process.env.PORT) || 3000;
 const TOKEN_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 
-const PUBLIC_UPLOADS_DIR = path.resolve(__dirname, 'data', 'uploads', 'public');
-const PRIVATE_UPLOADS_DIR = path.resolve(__dirname, 'data', 'uploads', 'private');
+const UPLOADS_BASE_DIR = IS_VERCEL
+  ? path.join(os.tmpdir(), 'sadaqati-data', 'uploads')
+  : path.resolve(__dirname, 'data', 'uploads');
+const PUBLIC_UPLOADS_DIR = path.join(UPLOADS_BASE_DIR, 'public');
+const PRIVATE_UPLOADS_DIR = path.join(UPLOADS_BASE_DIR, 'private');
 fs.mkdirSync(PUBLIC_UPLOADS_DIR, { recursive: true });
 fs.mkdirSync(PRIVATE_UPLOADS_DIR, { recursive: true });
 
@@ -314,7 +321,8 @@ function isSameOriginCookieMutationAllowed(req: Request): boolean {
   if (String(req.headers['x-requested-with'] || '').toLowerCase() === 'xmlhttprequest') {
     return true;
   }
-  const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').toLowerCase();
+  const rawForwardedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+  const expectedHost = rawForwardedHost.split(',')[0].trim().toLowerCase();
   if (!expectedHost) return false;
   const originHeader = req.headers.origin || req.headers.referer;
   if (!originHeader) return false;
@@ -406,17 +414,18 @@ async function resolveSession(req: Request): Promise<SessionPayload | null> {
       if (!error && data.user) {
         const userEmail = normalizeEmail(data.user.email || '');
         const supabaseAdmin = createServerSupabaseAdmin();
+        const profileReader = supabaseAdmin || createServerSupabaseForToken(token);
         let profileRow: Record<string, unknown> | null = null;
         let adminRoleRow: Record<string, unknown> | null = null;
 
-        if (supabaseAdmin) {
+        if (profileReader) {
           const [profRes, adminRes] = await Promise.all([
-            supabaseAdmin
+            profileReader
               .from('profiles')
               .select('role, full_name, wilaya, country, preferred_locale, organizer_approved, account_status')
               .eq('id', data.user.id)
               .maybeSingle(),
-            supabaseAdmin
+            profileReader
               .from('admin_roles')
               .select('*')
               .or(`user_id.eq.${data.user.id},email.eq.${userEmail}`)
@@ -431,7 +440,12 @@ async function resolveSession(req: Request): Promise<SessionPayload | null> {
 
         const isOwner = userEmail === ownerEmail;
         const meta = (data.user.user_metadata || {}) as Record<string, unknown>;
-        let role: UserRole = (profileRow?.role as UserRole) || 'donor';
+        const metaRoleRaw = String(meta.role || '');
+        const safeMetaRole: UserRole =
+          metaRoleRaw === 'organizer' || metaRoleRaw === 'beneficiary' || metaRoleRaw === 'donor'
+            ? metaRoleRaw
+            : 'donor';
+        let role: UserRole = (profileRow?.role as UserRole) || safeMetaRole;
         let adminPermissions: AdminPermission[] | undefined;
         let isPlatformOwner = false;
 
@@ -449,6 +463,10 @@ async function resolveSession(req: Request): Promise<SessionPayload | null> {
           role = 'donor';
         }
 
+        const localeRaw = String(profileRow?.preferred_locale || meta.preferred_locale || 'ar');
+        const preferredLocale: Locale =
+          localeRaw === 'fr' || localeRaw === 'en' ? localeRaw : 'ar';
+
         return {
           userId: data.user.id,
           email: userEmail,
@@ -456,10 +474,17 @@ async function resolveSession(req: Request): Promise<SessionPayload | null> {
           adminPermissions,
           isPlatformOwner,
           fullName: String(profileRow?.full_name || meta.full_name || data.user.email || 'Member'),
-          wilaya: profileRow?.wilaya ? String(profileRow.wilaya) : null,
-          country: String(profileRow?.country || 'Algeria'),
-          preferredLocale: (profileRow?.preferred_locale as Locale) || 'ar',
-          organizerApproved: Boolean(profileRow?.organizer_approved),
+          wilaya: profileRow?.wilaya
+            ? String(profileRow.wilaya)
+            : meta.wilaya
+              ? String(meta.wilaya)
+              : null,
+          country: String(profileRow?.country || meta.country || 'Algeria'),
+          preferredLocale,
+          organizerApproved:
+            profileRow?.organizer_approved !== undefined
+              ? Boolean(profileRow.organizer_approved)
+              : role !== 'organizer',
           exp: Date.now() + 1000 * 60 * 60,
         };
       }
@@ -566,72 +591,80 @@ async function findCampaignAnywhere(rawId: string): Promise<PublicBeneficiaryCas
   if (!cleanId) return null;
 
   const local = getCampaignById(cleanId);
-  if (local) {
-    return local;
-  }
-
   const supabaseClient = createServerSupabaseAdmin() || createServerSupabaseAnon();
-  if (!supabaseClient) {
-    return null;
-  }
 
-  try {
-    let row: Record<string, unknown> | null = null;
-    if (isUuidString(cleanId)) {
-      const { data } = await supabaseClient
-        .from('beneficiary_cases')
-        .select('*')
-        .eq('id', cleanId)
-        .maybeSingle();
-      row = (data as Record<string, unknown> | null) ?? null;
-    }
-
-    if (!row) {
-      const { data } = await supabaseClient
-        .from('beneficiary_cases')
-        .select('*')
-        .eq('public_code', cleanId)
-        .maybeSingle();
-      row = (data as Record<string, unknown> | null) ?? null;
-    }
-
-    if (!row && cleanId.toUpperCase() !== cleanId) {
-      const { data } = await supabaseClient
-        .from('beneficiary_cases')
-        .select('*')
-        .eq('public_code', cleanId.toUpperCase())
-        .maybeSingle();
-      row = (data as Record<string, unknown> | null) ?? null;
-    }
-
-    if (!row) return null;
-
-    let updates: CampaignUpdateRecord[] | undefined;
+  if (supabaseClient) {
     try {
-      const { data: updateRows } = await supabaseClient
-        .from('campaign_updates')
-        .select('*')
-        .eq('campaign_id', String(row.id))
-        .order('created_at', { ascending: false });
-      if (Array.isArray(updateRows)) {
-        updates = updateRows.map((u) =>
-          mapSupabaseUpdateRow(u as Record<string, unknown>, String(row!.id))
-        );
+      let row: Record<string, unknown> | null = null;
+      if (isUuidString(cleanId)) {
+        const { data } = await supabaseClient
+          .from('beneficiary_cases')
+          .select('*')
+          .eq('id', cleanId)
+          .maybeSingle();
+        row = (data as Record<string, unknown> | null) ?? null;
       }
-    } catch {
-      updates = undefined;
-    }
 
-    const mapped = mapSupabaseCaseRow(row, updates);
-    const mirrored = upsertMirroredCampaign(mapped);
-    return {
-      ...mirrored,
-      updates: mirrored.updates && mirrored.updates.length > 0 ? mirrored.updates : updates,
-    };
-  } catch (err) {
-    console.error('Supabase campaign lookup error:', err);
-    return null;
+      if (!row) {
+        const { data } = await supabaseClient
+          .from('beneficiary_cases')
+          .select('*')
+          .eq('public_code', cleanId)
+          .maybeSingle();
+        row = (data as Record<string, unknown> | null) ?? null;
+      }
+
+      if (!row && cleanId.toUpperCase() !== cleanId) {
+        const { data } = await supabaseClient
+          .from('beneficiary_cases')
+          .select('*')
+          .eq('public_code', cleanId.toUpperCase())
+          .maybeSingle();
+        row = (data as Record<string, unknown> | null) ?? null;
+      }
+
+      if (!row && local?.publicCode && local.publicCode !== cleanId) {
+        const { data } = await supabaseClient
+          .from('beneficiary_cases')
+          .select('*')
+          .eq('public_code', local.publicCode)
+          .maybeSingle();
+        row = (data as Record<string, unknown> | null) ?? null;
+      }
+
+      if (row) {
+        let updates: CampaignUpdateRecord[] | undefined;
+        try {
+          const { data: updateRows } = await supabaseClient
+            .from('campaign_updates')
+            .select('*')
+            .eq('campaign_id', String(row.id))
+            .order('created_at', { ascending: false });
+          if (Array.isArray(updateRows)) {
+            updates = updateRows.map((u) =>
+              mapSupabaseUpdateRow(u as Record<string, unknown>, String(row!.id))
+            );
+          }
+        } catch {
+          updates = undefined;
+        }
+
+        const mapped = mapSupabaseCaseRow(row, updates);
+        const mirrored = upsertMirroredCampaign(mapped);
+        return {
+          ...mirrored,
+          updates:
+            updates && updates.length > 0
+              ? updates
+              : mirrored.updates,
+        };
+      }
+    } catch (err) {
+      console.error('Supabase campaign lookup error:', err);
+    }
   }
+
+  return local;
 }
 
 async function syncCampaignToSupabase(campaign: PublicBeneficiaryCase | null | undefined): Promise<void> {
@@ -678,13 +711,57 @@ async function syncCampaignToSupabase(campaign: PublicBeneficiaryCase | null | u
   }
 }
 
-async function bootstrapServer() {
+export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
   // Initialize SQLite persistent store & seed data
   getDb();
 
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '3mb' }));
+
+  // Origin-verified CORS & preflight handling for Vercel preview/production & custom domains
+  app.use('/api', (req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin) {
+      try {
+        const originHost = new URL(origin).host.toLowerCase();
+        const forwardedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+          .split(',')[0]
+          .trim()
+          .toLowerCase();
+        const configuredHosts = new Set<string>();
+        if (forwardedHost) configuredHosts.add(forwardedHost);
+        if (process.env.VERCEL_URL) configuredHosts.add(process.env.VERCEL_URL.toLowerCase());
+        if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+          configuredHosts.add(process.env.VERCEL_PROJECT_PRODUCTION_URL.toLowerCase());
+        }
+        if (process.env.APP_URL && !process.env.APP_URL.includes('MY_APP_URL')) {
+          try {
+            configuredHosts.add(new URL(process.env.APP_URL).host.toLowerCase());
+          } catch {
+            // ignore invalid APP_URL
+          }
+        }
+        if (configuredHosts.has(originHost)) {
+          res.setHeader('Access-Control-Allow-Origin', origin);
+          res.setHeader('Vary', 'Origin');
+          res.setHeader('Access-Control-Allow-Credentials', 'true');
+          res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
+          res.setHeader(
+            'Access-Control-Allow-Headers',
+            'Content-Type, Authorization, X-Requested-With'
+          );
+        }
+      } catch {
+        // ignore invalid origin header
+      }
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
 
   // 1. Health & gateway readiness (never exposes secret keys)
   app.get('/api/health', (_req, res) => {
@@ -699,7 +776,8 @@ async function bootstrapServer() {
     }
     res.json({
       ok: true,
-      dbEngine: 'sqlite',
+      runtime: IS_VERCEL ? 'vercel' : 'node',
+      dbEngine: IS_VERCEL && isServerSupabaseConfigured() ? 'supabase+sqlite-cache' : 'sqlite',
       supabaseConfigured: isServerSupabaseConfigured(),
       supabaseClientConfigured: isServerSupabaseAnonConfigured(),
       supabaseUrlHost,
@@ -714,9 +792,7 @@ async function bootstrapServer() {
   // 2. Public verified & active campaigns + live platform totals + anonymized recent approvals
   app.get('/api/cases', async (_req, res) => {
     const localCases = listPublicCampaigns();
-    const seenIds = new Set(localCases.map((c) => c.id.toLowerCase()));
-    const seenCodes = new Set(localCases.map((c) => c.publicCode.toLowerCase()));
-    const mergedCases = [...localCases];
+    let supaMapped: PublicBeneficiaryCase[] = [];
 
     const supabaseClient = createServerSupabaseAdmin() || createServerSupabaseAnon();
     if (supabaseClient) {
@@ -728,27 +804,50 @@ async function bootstrapServer() {
           .order('created_at', { ascending: false });
 
         if (Array.isArray(supaRows)) {
-          for (const raw of supaRows) {
+          supaMapped = supaRows.map((raw) => {
             const mapped = mapSupabaseCaseRow(raw as Record<string, unknown>);
-            if (
-              !seenIds.has(mapped.id.toLowerCase()) &&
-              !seenCodes.has(mapped.publicCode.toLowerCase())
-            ) {
-              const mirrored = upsertMirroredCampaign(mapped);
-              mergedCases.push(mirrored);
-              seenIds.add(mirrored.id.toLowerCase());
-              seenCodes.add(mirrored.publicCode.toLowerCase());
-            }
-          }
+            return upsertMirroredCampaign(mapped);
+          });
         }
       } catch (err) {
         console.error('Supabase public campaigns merge fallback:', err);
       }
     }
 
+    const mergedCases = mergeCampaignCollections(localCases, supaMapped);
+    const baseStats = getPlatformImpactStats();
+    const stats =
+      supaMapped.length > 0
+        ? {
+            ...baseStats,
+            totalCollectedDzd: Math.max(
+              baseStats.totalCollectedDzd,
+              mergedCases.reduce((sum, c) => sum + c.pledgedAmountDzd, 0)
+            ),
+            verifiedCampaignsCount: Math.max(baseStats.verifiedCampaignsCount, mergedCases.length),
+            completedCampaignsCount: Math.max(
+              baseStats.completedCampaignsCount,
+              mergedCases.filter(
+                (c) =>
+                  c.status === 'goal_reached' ||
+                  c.status === 'funded' ||
+                  c.status === 'transfer_completed'
+              ).length
+            ),
+            beneficiariesHelpedCount: Math.max(
+              baseStats.beneficiariesHelpedCount,
+              mergedCases.reduce((sum, c) => sum + (c.beneficiariesHelped || c.householdDependents), 0)
+            ),
+            totalDonorsCount: Math.max(
+              baseStats.totalDonorsCount,
+              mergedCases.reduce((sum, c) => sum + (c.donorsCount || 0), 0)
+            ),
+          }
+        : baseStats;
+
     res.json({
       cases: mergedCases,
-      stats: getPlatformImpactStats(),
+      stats,
       updates: listCampaignUpdates(),
       recentApprovedRequests: listRecentApprovedRequestsPublic(6),
     });
@@ -848,11 +947,11 @@ async function bootstrapServer() {
   });
 
   // 2c. Dedicated Transparency & Accountability endpoint
-  app.get('/api/transparency', (_req, res) => {
-    const campaigns = listPublicCampaigns();
-    const updates = listCampaignUpdates();
-    const stats = getPlatformImpactStats();
-    const recentDonations = listAllDonations()
+  app.get('/api/transparency', async (_req, res) => {
+    const localCampaigns = listPublicCampaigns();
+    let campaigns = localCampaigns;
+    let updates = listCampaignUpdates();
+    let recentDonations = listAllDonations()
       .slice(0, 15)
       .map((d) => ({
         id: d.id,
@@ -865,6 +964,98 @@ async function bootstrapServer() {
         status: d.status,
         createdAt: d.createdAt,
       }));
+
+    const supabaseClient = createServerSupabaseAdmin() || createServerSupabaseAnon();
+    if (supabaseClient) {
+      try {
+        const { data: supaRows } = await supabaseClient
+          .from('beneficiary_cases')
+          .select('*')
+          .in('status', [...PUBLIC_CAMPAIGN_STATUSES])
+          .order('created_at', { ascending: false });
+        if (Array.isArray(supaRows) && supaRows.length > 0) {
+          const supaMapped = supaRows.map((raw) =>
+            upsertMirroredCampaign(mapSupabaseCaseRow(raw as Record<string, unknown>))
+          );
+          campaigns = mergeCampaignCollections(localCampaigns, supaMapped);
+        }
+
+        const { data: supaUpdates } = await supabaseClient
+          .from('campaign_updates')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(25);
+        if (Array.isArray(supaUpdates) && supaUpdates.length > 0) {
+          const seenUpd = new Set(updates.map((u) => u.id));
+          for (const row of supaUpdates) {
+            const rec = row as Record<string, unknown>;
+            const id = String(rec.id);
+            if (!seenUpd.has(id)) {
+              updates = [mapSupabaseUpdateRow(rec, String(rec.campaign_id || '')), ...updates];
+              seenUpd.add(id);
+            }
+          }
+        }
+      } catch (err) {
+        console.error('Supabase transparency sync fallback:', err);
+      }
+    }
+
+    const supabaseAdmin = createServerSupabaseAdmin();
+    if (supabaseAdmin) {
+      try {
+        const { data: supaDon } = await supabaseAdmin
+          .from('donation_pledges')
+          .select(
+            'id, receipt_number, donor_display_name, is_anonymous, case_code, amount_dzd, pledge_kind, payment_method, status, created_at'
+          )
+          .order('created_at', { ascending: false })
+          .limit(15);
+        if (Array.isArray(supaDon) && supaDon.length > 0) {
+          const seenRcpt = new Set(recentDonations.map((d) => d.receiptNumber));
+          for (const row of supaDon) {
+            const rec = row as Record<string, unknown>;
+            const receiptNumber = String(rec.receipt_number || rec.id);
+            if (!seenRcpt.has(receiptNumber)) {
+              seenRcpt.add(receiptNumber);
+              recentDonations.push({
+                id: String(rec.id),
+                receiptNumber,
+                donorDisplayName: Boolean(rec.is_anonymous)
+                  ? 'Anonymous Donor'
+                  : String(rec.donor_display_name || 'Donor'),
+                caseCode: String(rec.case_code || 'CASE'),
+                amountDzd: Number(rec.amount_dzd || 0),
+                pledgeKind: String(rec.pledge_kind || 'zakat') as PledgeKind,
+                paymentMethod: String(rec.payment_method || 'cib') as PaymentMethod,
+                status: String(rec.status || 'recorded') as PledgeStatus,
+                createdAt: String(rec.created_at || new Date().toISOString()),
+              });
+            }
+          }
+          recentDonations = recentDonations
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+            .slice(0, 15);
+        }
+      } catch (err) {
+        console.error('Supabase transparency donations fallback:', err);
+      }
+    }
+
+    const baseStats = getPlatformImpactStats();
+    const stats = {
+      ...baseStats,
+      totalCollectedDzd: Math.max(
+        baseStats.totalCollectedDzd,
+        campaigns.reduce((sum, c) => sum + c.pledgedAmountDzd, 0)
+      ),
+      verifiedCampaignsCount: Math.max(baseStats.verifiedCampaignsCount, campaigns.length),
+      beneficiariesHelpedCount: Math.max(
+        baseStats.beneficiariesHelpedCount,
+        campaigns.reduce((sum, c) => sum + (c.beneficiariesHelped || c.householdDependents), 0)
+      ),
+    };
+
     const auditTrail = listAuditLogs(20).map((log) => ({
       id: log.id,
       action: log.action,
@@ -1089,129 +1280,297 @@ async function bootstrapServer() {
 
   // 5. Registration (allows donor, beneficiary, or organizer; strictly blocks admin/owner self-signup)
   app.post('/api/auth/register', async (req, res) => {
-    const body = req.body || {};
-    const requestedRole = body.role;
-    const safeRole: UserRole =
-      requestedRole === 'beneficiary' || requestedRole === 'organizer' || requestedRole === 'donor'
-        ? requestedRole
-        : 'donor';
+    try {
+      const body = req.body || {};
+      const requestedRole = body.role;
+      const safeRole: UserRole =
+        requestedRole === 'beneficiary' || requestedRole === 'organizer' || requestedRole === 'donor'
+          ? requestedRole
+          : 'donor';
 
-    const input = {
-      fullName: String(body.fullName || '').trim(),
-      email: String(body.email || '').trim().toLowerCase(),
-      password: String(body.password || ''),
-      role: safeRole,
-      wilaya: String(body.wilaya || ''),
-      country: String(body.country || 'Algeria'),
-      preferredLocale: (['en', 'fr', 'ar'].includes(body.preferredLocale)
-        ? body.preferredLocale
-        : 'ar') as Locale,
-      acceptedPrivacy: Boolean(body.acceptedPrivacy),
-    };
+      const input = {
+        fullName: String(body.fullName || '').trim(),
+        email: String(body.email || '').trim().toLowerCase(),
+        password: String(body.password || ''),
+        role: safeRole,
+        wilaya: String(body.wilaya || ''),
+        country: String(body.country || 'Algeria'),
+        preferredLocale: (['en', 'fr', 'ar'].includes(body.preferredLocale)
+          ? body.preferredLocale
+          : 'ar') as Locale,
+        acceptedPrivacy: Boolean(body.acceptedPrivacy),
+      };
 
-    if (input.email === getPlatformOwnerEmail()) {
-      res.status(403).json({
-        error: 'The Platform Owner email is reserved and cannot be claimed via public registration.',
-      });
-      return;
-    }
-
-    const errors = validateRegistrationForm(input);
-    if (Object.keys(errors).length > 0) {
-      res.status(400).json({ error: 'Validation failed', errors });
-      return;
-    }
-
-    const supabaseAdmin = createServerSupabaseAdmin();
-    const supabaseAnon = createServerSupabaseAnon();
-    if (supabaseAdmin && supabaseAnon) {
-      const { data, error } = await supabaseAdmin.auth.admin.createUser({
-        email: input.email,
-        password: input.password,
-        email_confirm: true,
-        user_metadata: { full_name: input.fullName },
-      });
-      if (error || !data.user) {
-        res.status(400).json({ error: error?.message || 'Registration failed' });
+      if (input.email === getPlatformOwnerEmail()) {
+        res.status(403).json({
+          error: 'The Platform Owner email is reserved and cannot be claimed via public registration.',
+        });
         return;
       }
 
-      await supabaseAdmin.from('profiles').upsert({
-        id: data.user.id,
-        role: input.role,
-        full_name: input.fullName,
-        wilaya: input.wilaya,
-        country: input.country,
-        preferred_locale: input.preferredLocale,
-      });
+      const errors = validateRegistrationForm(input);
+      if (Object.keys(errors).length > 0) {
+        res.status(400).json({ error: 'Validation failed', errors });
+        return;
+      }
 
-      const { data: signInData } = await supabaseAnon.auth.signInWithPassword({
-        email: input.email,
-        password: input.password,
-      });
+      const supabaseAdmin = createServerSupabaseAdmin();
+      const supabaseAnon = createServerSupabaseAnon();
 
-      const profile: UserProfile = {
-        id: data.user.id,
+      const forwardedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+        .split(',')[0]
+        .trim();
+      const proto = isHttpsRequest(req) ? 'https' : 'http';
+      const requestOrigin = forwardedHost
+        ? `${proto}://${forwardedHost}`
+        : process.env.VERCEL_PROJECT_PRODUCTION_URL
+          ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+          : process.env.VERCEL_URL
+            ? `https://${process.env.VERCEL_URL}`
+            : process.env.APP_URL && !process.env.APP_URL.includes('MY_APP_URL')
+              ? process.env.APP_URL.replace(/\/+$/, '')
+              : undefined;
+      const emailRedirectTo = requestOrigin ? `${requestOrigin}/login` : undefined;
+
+      if (supabaseAdmin) {
+        let createResult: Awaited<ReturnType<typeof supabaseAdmin.auth.admin.createUser>>;
+        try {
+          createResult = await supabaseAdmin.auth.admin.createUser({
+            email: input.email,
+            password: input.password,
+            email_confirm: true,
+            user_metadata: {
+              full_name: input.fullName,
+              role: input.role,
+              wilaya: input.wilaya,
+              country: input.country,
+              preferred_locale: input.preferredLocale,
+            },
+          });
+        } catch (err) {
+          console.error('Supabase admin.createUser network failure:', err);
+          res.status(503).json({
+            error:
+              'Unable to reach the Supabase authentication service. Please check your connection and try again.',
+          });
+          return;
+        }
+
+        const { data, error } = createResult;
+        if (error || !data.user) {
+          const msg = error?.message || 'Registration failed';
+          if (/already registered|already exists|duplicate/i.test(msg)) {
+            res.status(409).json({ error: 'An account with this email already exists.' });
+            return;
+          }
+          res.status(400).json({ error: msg });
+          return;
+        }
+
+        const organizerApproved = input.role !== 'organizer';
+        const accountStatus: AccountStatus =
+          input.role === 'organizer' ? 'pending_approval' : 'active';
+
+        await supabaseAdmin.from('profiles').upsert({
+          id: data.user.id,
+          role: input.role,
+          full_name: input.fullName,
+          wilaya: input.wilaya,
+          country: input.country,
+          preferred_locale: input.preferredLocale,
+          organizer_approved: organizerApproved,
+          account_status: accountStatus,
+        });
+
+        const signInClient = supabaseAnon || createServerSupabaseAdmin();
+        const { data: signInData, error: signInError } = signInClient
+          ? await signInClient.auth.signInWithPassword({
+              email: input.email,
+              password: input.password,
+            })
+          : { data: { session: null, user: null }, error: null };
+
+        if (signInError || !signInData.session) {
+          res.status(202).json({
+            requiresEmailConfirmation: true,
+            message:
+              'Account created successfully. Please sign in or confirm your email address if prompted.',
+            user: null,
+          });
+          return;
+        }
+
+        const profile: UserProfile = {
+          id: data.user.id,
+          email: input.email,
+          role: input.role,
+          fullName: input.fullName,
+          wilaya: input.wilaya,
+          country: input.country,
+          preferredLocale: input.preferredLocale,
+          organizerApproved,
+          accountStatus,
+          createdAt: data.user.created_at || new Date().toISOString(),
+        };
+
+        setSessionCookie(req, res, signInData.session.access_token);
+        res.status(201).json({
+          token: signInData.session.access_token,
+          refreshToken: signInData.session.refresh_token,
+          user: profile,
+        });
+        return;
+      }
+
+      if (supabaseAnon) {
+        let signUpResult: Awaited<ReturnType<typeof supabaseAnon.auth.signUp>>;
+        try {
+          signUpResult = await supabaseAnon.auth.signUp({
+            email: input.email,
+            password: input.password,
+            options: {
+              emailRedirectTo,
+              data: {
+                full_name: input.fullName,
+                role: input.role,
+                wilaya: input.wilaya,
+                country: input.country,
+                preferred_locale: input.preferredLocale,
+              },
+            },
+          });
+        } catch (err) {
+          console.error('Supabase auth.signUp network failure:', err);
+          res.status(503).json({
+            error:
+              'Unable to reach the Supabase authentication service. Please check your connection and try again.',
+          });
+          return;
+        }
+
+        const { data: signUpData, error: signUpError } = signUpResult;
+        if (signUpError) {
+          const msg = signUpError.message || 'Registration failed.';
+          if (/already registered|already exists/i.test(msg)) {
+            res.status(409).json({ error: 'An account with this email already exists.' });
+            return;
+          }
+          const status = Number((signUpError as { status?: number }).status || 400);
+          res.status(status >= 500 ? 503 : 400).json({ error: msg });
+          return;
+        }
+
+        if (!signUpData.user) {
+          res.status(400).json({ error: 'Registration failed. Please try again.' });
+          return;
+        }
+
+        // Supabase returns user with empty identities array when email already exists and confirmation is ON
+        if (Array.isArray(signUpData.user.identities) && signUpData.user.identities.length === 0) {
+          res.status(409).json({ error: 'An account with this email already exists.' });
+          return;
+        }
+
+        if (!signUpData.session) {
+          res.status(202).json({
+            requiresEmailConfirmation: true,
+            message:
+              'Account created. Please check your email inbox and click the confirmation link before signing in.',
+            user: null,
+          });
+          return;
+        }
+
+        const organizerApproved = input.role !== 'organizer';
+        const accountStatus: AccountStatus =
+          input.role === 'organizer' ? 'pending_approval' : 'active';
+
+        const userScopedClient = createServerSupabaseForToken(signUpData.session.access_token);
+        if (userScopedClient) {
+          try {
+            await userScopedClient.from('profiles').upsert(
+              {
+                id: signUpData.user.id,
+                role: input.role,
+                full_name: input.fullName,
+                wilaya: input.wilaya,
+                country: input.country,
+                preferred_locale: input.preferredLocale,
+                organizer_approved: organizerApproved,
+                account_status: accountStatus,
+              },
+              { onConflict: 'id', ignoreDuplicates: true }
+            );
+          } catch {
+            // DB trigger 008 handles profile creation if upsert is skipped
+          }
+        }
+
+        const profile: UserProfile = {
+          id: signUpData.user.id,
+          email: input.email,
+          role: input.role,
+          fullName: input.fullName,
+          wilaya: input.wilaya,
+          country: input.country,
+          preferredLocale: input.preferredLocale,
+          organizerApproved,
+          accountStatus,
+          createdAt: signUpData.user.created_at || new Date().toISOString(),
+        };
+
+        setSessionCookie(req, res, signUpData.session.access_token);
+        res.status(201).json({
+          token: signUpData.session.access_token,
+          refreshToken: signUpData.session.refresh_token,
+          user: profile,
+        });
+        return;
+      }
+
+      if (findUserByEmail(input.email)) {
+        res.status(409).json({ error: 'An account with this email already exists.' });
+        return;
+      }
+
+      const profile = createUser({
+        id: crypto.randomUUID(),
         email: input.email,
+        passwordHash: hashPassword(input.password),
         role: input.role,
         fullName: input.fullName,
         wilaya: input.wilaya,
         country: input.country,
         preferredLocale: input.preferredLocale,
-        organizerApproved: input.role !== 'organizer',
-        accountStatus: input.role === 'organizer' ? 'pending_approval' : 'active',
-        createdAt: new Date().toISOString(),
-      };
+      });
 
-      const registerToken = signInData.session?.access_token || signSessionToken(profile);
-      setSessionCookie(req, res, registerToken);
+      addNotification({
+        userId: profile.id,
+        title: 'Welcome to Sadaqati · صدقتي',
+        body:
+          profile.role === 'organizer'
+            ? 'Your organizer account is registered and awaiting administrator verification approval.'
+            : 'Your account is active and protected with confidential stewardship.',
+        kind: 'system',
+      });
+
+      addAuditLog({
+        actorEmail: profile.email,
+        action: 'USER_REGISTERED',
+        entityType: 'user',
+        summary: `Registered ${profile.role} account from ${profile.wilaya || profile.country}.`,
+      });
+
+      const token = signSessionToken(profile);
+      setSessionCookie(req, res, token);
       res.status(201).json({
-        token: registerToken,
-        refreshToken: signInData.session?.refresh_token,
+        token,
         user: profile,
       });
-      return;
+    } catch (err) {
+      console.error('Unexpected registration error:', err);
+      res.status(500).json({ error: 'Unable to complete registration right now. Please try again.' });
     }
-
-    if (findUserByEmail(input.email)) {
-      res.status(409).json({ error: 'An account with this email already exists.' });
-      return;
-    }
-
-    const profile = createUser({
-      id: crypto.randomUUID(),
-      email: input.email,
-      passwordHash: hashPassword(input.password),
-      role: input.role,
-      fullName: input.fullName,
-      wilaya: input.wilaya,
-      country: input.country,
-      preferredLocale: input.preferredLocale,
-    });
-
-    addNotification({
-      userId: profile.id,
-      title: 'Welcome to Sadaqati · صدقتي',
-      body:
-        profile.role === 'organizer'
-          ? 'Your organizer account is registered and awaiting administrator verification approval.'
-          : 'Your account is active and protected with confidential stewardship.',
-      kind: 'system',
-    });
-
-    addAuditLog({
-      actorEmail: profile.email,
-      action: 'USER_REGISTERED',
-      entityType: 'user',
-      summary: `Registered ${profile.role} account from ${profile.wilaya || profile.country}.`,
-    });
-
-    const token = signSessionToken(profile);
-    setSessionCookie(req, res, token);
-    res.status(201).json({
-      token,
-      user: profile,
-    });
   });
 
   // 6. Login
@@ -1228,10 +1587,11 @@ async function bootstrapServer() {
 
       const supabaseAnon = createServerSupabaseAnon();
       const supabaseAdmin = createServerSupabaseAdmin();
-      if (supabaseAnon) {
-        let signInResult: Awaited<ReturnType<typeof supabaseAnon.auth.signInWithPassword>>;
+      const supabaseAuthClient = supabaseAnon || supabaseAdmin;
+      if (supabaseAuthClient) {
+        let signInResult: Awaited<ReturnType<typeof supabaseAuthClient.auth.signInWithPassword>>;
         try {
-          signInResult = await supabaseAnon.auth.signInWithPassword({ email, password });
+          signInResult = await supabaseAuthClient.auth.signInWithPassword({ email, password });
         } catch (err) {
           console.error('Supabase login connection failure:', err);
           res.status(503).json({
@@ -1267,16 +1627,17 @@ async function bootstrapServer() {
           return;
         }
 
+        const profileReader = supabaseAdmin || createServerSupabaseForToken(data.session.access_token);
         let profileRow: Record<string, unknown> | null = null;
         let adminRoleRow: Record<string, unknown> | null = null;
-        if (supabaseAdmin) {
+        if (profileReader) {
           const [profRes, adminRes] = await Promise.all([
-            supabaseAdmin
+            profileReader
               .from('profiles')
               .select('role, full_name, wilaya, country, preferred_locale, organizer_approved, account_status, created_at')
               .eq('id', data.user.id)
               .maybeSingle(),
-            supabaseAdmin
+            profileReader
               .from('admin_roles')
               .select('*')
               .or(`user_id.eq.${data.user.id},email.eq.${email}`)
@@ -1298,7 +1659,12 @@ async function bootstrapServer() {
         const ownerEmail = getPlatformOwnerEmail();
         const isOwner = email === ownerEmail;
         const meta = (data.user.user_metadata || {}) as Record<string, unknown>;
-        let resolvedRole: UserRole = (profileRow?.role as UserRole) || 'donor';
+        const metaRoleRaw = String(meta.role || '');
+        const safeMetaRole: UserRole =
+          metaRoleRaw === 'organizer' || metaRoleRaw === 'beneficiary' || metaRoleRaw === 'donor'
+            ? metaRoleRaw
+            : 'donor';
+        let resolvedRole: UserRole = (profileRow?.role as UserRole) || safeMetaRole;
         let adminPermissions: AdminPermission[] | undefined;
         let isPlatformOwner = false;
 
@@ -1318,6 +1684,10 @@ async function bootstrapServer() {
           resolvedRole = 'donor';
         }
 
+        const localeRaw = String(profileRow?.preferred_locale || meta.preferred_locale || 'ar');
+        const preferredLocale: Locale =
+          localeRaw === 'fr' || localeRaw === 'en' ? localeRaw : 'ar';
+
         const profile: UserProfile = {
           id: data.user.id,
           email,
@@ -1325,13 +1695,49 @@ async function bootstrapServer() {
           adminPermissions,
           isPlatformOwner,
           fullName: String(profileRow?.full_name || meta.full_name || email),
-          wilaya: profileRow?.wilaya ? String(profileRow.wilaya) : null,
-          country: String(profileRow?.country || 'Algeria'),
-          preferredLocale: (profileRow?.preferred_locale as Locale) || 'ar',
-          organizerApproved: Boolean(profileRow?.organizer_approved),
+          wilaya: profileRow?.wilaya
+            ? String(profileRow.wilaya)
+            : meta.wilaya
+              ? String(meta.wilaya)
+              : null,
+          country: String(profileRow?.country || meta.country || 'Algeria'),
+          preferredLocale,
+          organizerApproved:
+            profileRow?.organizer_approved !== undefined
+              ? Boolean(profileRow.organizer_approved)
+              : resolvedRole !== 'organizer',
           accountStatus: (profileRow?.account_status as AccountStatus) || 'active',
           createdAt: String(profileRow?.created_at || data.user.created_at || new Date().toISOString()),
         };
+
+        if ((supabaseAdmin || profileReader) && !profileRow) {
+          const writer = supabaseAdmin || profileReader!;
+          try {
+            await writer.from('profiles').upsert(
+              {
+                id: data.user.id,
+                role:
+                  resolvedRole === 'super_admin' ||
+                  resolvedRole === 'admin' ||
+                  resolvedRole === 'moderator'
+                    ? supabaseAdmin
+                      ? resolvedRole
+                      : 'donor'
+                    : profile.role === 'beneficiary' || profile.role === 'organizer'
+                      ? profile.role
+                      : 'donor',
+                full_name: profile.fullName,
+                wilaya: profile.wilaya,
+                country: profile.country,
+                preferred_locale: profile.preferredLocale,
+                organizer_approved: profile.organizerApproved,
+              },
+              { onConflict: 'id', ignoreDuplicates: true }
+            );
+          } catch {
+            // Non-blocking fallback
+          }
+        }
 
         setSessionCookie(req, res, data.session.access_token);
         res.json({
@@ -1769,17 +2175,21 @@ async function bootstrapServer() {
       const receiptNumber = `RCPT-${new Date().getFullYear()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 
       let savedToSupabase = false;
+      const extractedReqToken = extractRequestToken(req)?.token;
       const supabaseAdmin = createServerSupabaseAdmin();
-      if (supabaseAdmin) {
+      const supabaseWriter =
+        supabaseAdmin || (extractedReqToken ? createServerSupabaseForToken(extractedReqToken) : null);
+
+      if (supabaseWriter) {
         try {
           // Ensure matching beneficiary case exists in Supabase (keyed by public_code)
-          let { data: supaCase } = await supabaseAdmin
+          let { data: supaCase } = await supabaseWriter
             .from('beneficiary_cases')
-            .select('id, pledged_amount_dzd, target_amount_dzd, status')
+            .select('id, pledged_amount_dzd, donors_count, target_amount_dzd, status')
             .eq('public_code', targetCase.publicCode)
             .maybeSingle();
 
-          if (!supaCase) {
+          if (!supaCase && supabaseAdmin) {
             const { data: insertedCase } = await supabaseAdmin
               .from('beneficiary_cases')
               .upsert(
@@ -1800,6 +2210,7 @@ async function bootstrapServer() {
                   summary_ar: targetCase.summary.ar,
                   target_amount_dzd: targetCase.targetAmountDzd,
                   pledged_amount_dzd: targetCase.pledgedAmountDzd,
+                  donors_count: targetCase.donorsCount,
                   household_dependents: Math.max(1, targetCase.householdDependents),
                   beneficiaries_helped: Math.max(1, targetCase.beneficiariesHelped),
                   status: targetCase.status,
@@ -1808,7 +2219,7 @@ async function bootstrapServer() {
                 },
                 { onConflict: 'public_code' }
               )
-              .select('id, pledged_amount_dzd, target_amount_dzd, status')
+              .select('id, pledged_amount_dzd, donors_count, target_amount_dzd, status')
               .single();
             supaCase = insertedCase;
           }
@@ -1819,7 +2230,28 @@ async function bootstrapServer() {
                 user.userId
               );
             if (isUuidDonor) {
-              const { error: pledgeError } = await supabaseAdmin.from('donation_pledges').insert({
+              if (supabaseAdmin) {
+                try {
+                  await supabaseAdmin.from('profiles').upsert(
+                    {
+                      id: user.userId,
+                      role:
+                        user.role === 'beneficiary' || user.role === 'organizer'
+                          ? user.role
+                          : 'donor',
+                      full_name: user.fullName,
+                      wilaya: user.wilaya,
+                      country: user.country || 'Algeria',
+                      preferred_locale: user.preferredLocale || 'ar',
+                    },
+                    { onConflict: 'id', ignoreDuplicates: true }
+                  );
+                } catch {
+                  // Non-blocking profile ensure
+                }
+              }
+
+              const { error: pledgeError } = await supabaseWriter.from('donation_pledges').insert({
                 id: donationUuid,
                 donor_id: user.userId,
                 case_id: supaCase.id,
@@ -1844,14 +2276,18 @@ async function bootstrapServer() {
                 message,
               });
 
-              if (!pledgeError) {
+              if (pledgeError) {
+                console.error('Supabase pledge insert error:', pledgeError.message);
+              } else {
                 savedToSupabase = true;
                 if (
-                  paymentIntent.paymentStatus === 'recorded' ||
-                  paymentIntent.paymentStatus === 'verified_settlement'
+                  supabaseAdmin &&
+                  (paymentIntent.paymentStatus === 'recorded' ||
+                    paymentIntent.paymentStatus === 'verified_settlement')
                 ) {
                   const nextTotal =
                     Number(supaCase.pledged_amount_dzd || 0) + Math.round(amountDzd);
+                  const nextDonorsCount = Number(supaCase.donors_count || 0) + 1;
                   const nextStatus =
                     nextTotal >= Number(supaCase.target_amount_dzd || 0) &&
                     supaCase.status === 'verified'
@@ -1859,7 +2295,11 @@ async function bootstrapServer() {
                       : supaCase.status;
                   await supabaseAdmin
                     .from('beneficiary_cases')
-                    .update({ pledged_amount_dzd: nextTotal, status: nextStatus })
+                    .update({
+                      pledged_amount_dzd: nextTotal,
+                      donors_count: nextDonorsCount,
+                      status: nextStatus,
+                    })
                     .eq('id', supaCase.id);
                 }
               }
@@ -2213,10 +2653,12 @@ async function bootstrapServer() {
 
     if (user.role === 'donor') {
       let pledges = listDonationsByDonor(user.userId);
+      const reqToken = extractRequestToken(req)?.token;
+      const supabaseReader =
+        createServerSupabaseAdmin() || (reqToken ? createServerSupabaseForToken(reqToken) : null);
 
-      const supabaseAdmin = createServerSupabaseAdmin();
-      if (supabaseAdmin) {
-        const { data: supaPledges } = await supabaseAdmin
+      if (supabaseReader) {
+        const { data: supaPledges } = await supabaseReader
           .from('donation_pledges')
           .select('*')
           .eq('donor_id', user.userId)
@@ -2265,8 +2707,90 @@ async function bootstrapServer() {
     }
 
     if (user.role === 'beneficiary') {
-      const requests = listAssistanceRequestsByUser(user.userId);
-      const transfers = listTransfersForBeneficiary(user.userId);
+      let requests = listAssistanceRequestsByUser(user.userId);
+      let transfers = listTransfersForBeneficiary(user.userId);
+      const reqToken = extractRequestToken(req)?.token;
+      const supabaseReader =
+        createServerSupabaseAdmin() || (reqToken ? createServerSupabaseForToken(reqToken) : null);
+
+      if (supabaseReader) {
+        try {
+          const [supaReqRes, supaTrfRes] = await Promise.all([
+            supabaseReader
+              .from('assistance_requests')
+              .select('*')
+              .eq('beneficiary_user_id', user.userId)
+              .order('created_at', { ascending: false }),
+            supabaseReader
+              .from('beneficiary_transfers')
+              .select('*')
+              .eq('beneficiary_user_id', user.userId)
+              .order('created_at', { ascending: false }),
+          ]);
+
+          if (Array.isArray(supaReqRes.data) && supaReqRes.data.length > 0) {
+            const seenTickets = new Set(requests.map((r) => r.referenceTicket));
+            for (const row of supaReqRes.data) {
+              const rec = row as Record<string, unknown>;
+              const ticket = String(rec.reference_ticket || rec.id);
+              if (seenTickets.has(ticket)) continue;
+              seenTickets.add(ticket);
+              requests.push({
+                id: String(rec.id),
+                referenceTicket: ticket,
+                beneficiaryUserId: rec.beneficiary_user_id ? String(rec.beneficiary_user_id) : null,
+                applicantFullName: rec.applicant_full_name ? String(rec.applicant_full_name) : null,
+                category: (rec.category as CaseCategory) || 'general_sadaqah',
+                wilaya: String(rec.wilaya || 'Algiers'),
+                requestedAmountDzd: Number(rec.requested_amount_dzd || 0),
+                householdSize: Number(rec.household_size || 1),
+                situationSummary: String(rec.situation_summary || ''),
+                payoutMethod: rec.payout_method ? (String(rec.payout_method) as PayoutMethod) : null,
+                maskedPayoutAccount: rec.payout_account_number
+                  ? maskAccountNumber(String(rec.payout_account_number))
+                  : null,
+                payoutBankName: rec.payout_bank_name ? String(rec.payout_bank_name) : null,
+                documentFilename: rec.document_filename ? String(rec.document_filename) : null,
+                linkedCaseId: rec.linked_case_id ? String(rec.linked_case_id) : null,
+                status: (rec.status as CaseStatus) || 'pending_review',
+                createdAt: String(rec.created_at || new Date().toISOString()),
+              });
+            }
+          }
+
+          if (Array.isArray(supaTrfRes.data) && supaTrfRes.data.length > 0) {
+            const seenRefs = new Set(transfers.map((t) => t.referenceCode));
+            for (const row of supaTrfRes.data) {
+              const rec = row as Record<string, unknown>;
+              const referenceCode = String(rec.reference_code || rec.id);
+              if (seenRefs.has(referenceCode)) continue;
+              seenRefs.add(referenceCode);
+              transfers.push({
+                id: String(rec.id),
+                referenceCode,
+                requestId: rec.request_id ? String(rec.request_id) : null,
+                campaignId: rec.campaign_id ? String(rec.campaign_id) : null,
+                campaignCode: null,
+                beneficiaryUserId: rec.beneficiary_user_id ? String(rec.beneficiary_user_id) : null,
+                beneficiaryDisplayLabel: String(rec.beneficiary_display_label || ''),
+                payoutMethod: (rec.payout_method as PayoutMethod) || 'ccp',
+                maskedDestination: String(rec.masked_destination || '•••• DEMO'),
+                amountDzd: Number(rec.amount_dzd || 0),
+                status: (rec.status as TransferStatus) || 'pending',
+                isDemo: rec.is_demo !== undefined ? Boolean(rec.is_demo) : true,
+                providerName: String(rec.provider_name || 'Algérie Poste CCP Transfer (DEMO MODE)'),
+                receiptReference: String(rec.receipt_reference || referenceCode),
+                adminNotes: rec.admin_notes ? String(rec.admin_notes) : null,
+                createdAt: String(rec.created_at || new Date().toISOString()),
+                completedAt: rec.completed_at ? String(rec.completed_at) : null,
+              });
+            }
+          }
+        } catch (err) {
+          console.error('Supabase beneficiary dashboard merge fallback:', err);
+        }
+      }
+
       res.json({
         role: 'beneficiary',
         requests,
@@ -2277,7 +2801,29 @@ async function bootstrapServer() {
     }
 
     if (user.role === 'organizer') {
-      const campaigns = listOrganizerCampaigns(user.userId);
+      let campaigns = listOrganizerCampaigns(user.userId);
+      const reqToken = extractRequestToken(req)?.token;
+      const supabaseReader =
+        createServerSupabaseAdmin() || (reqToken ? createServerSupabaseForToken(reqToken) : null);
+
+      if (supabaseReader) {
+        try {
+          const { data: supaCampaigns } = await supabaseReader
+            .from('beneficiary_cases')
+            .select('*')
+            .eq('organizer_id', user.userId)
+            .order('created_at', { ascending: false });
+          if (Array.isArray(supaCampaigns) && supaCampaigns.length > 0) {
+            const mapped = supaCampaigns.map((raw) =>
+              upsertMirroredCampaign(mapSupabaseCaseRow(raw as Record<string, unknown>))
+            );
+            campaigns = mergeCampaignCollections(campaigns, mapped);
+          }
+        } catch (err) {
+          console.error('Supabase organizer dashboard merge fallback:', err);
+        }
+      }
+
       const campaignIds = new Set(campaigns.map((c) => c.id));
       const contributions = listAllDonations().filter((d) => campaignIds.has(d.caseId));
       res.json({
@@ -2307,7 +2853,143 @@ async function bootstrapServer() {
       normalizeEmail(user.email) === getPlatformOwnerEmail() &&
       Boolean(user.isPlatformOwner);
 
-    const allCampaigns = canCampaigns || canReports ? listAllCampaigns() : [];
+    let allCampaigns = canCampaigns || canReports ? listAllCampaigns() : [];
+    let reviewQueue = canRequests ? listAssistanceRequestsForAdmin() : [];
+    let donations = canFinance ? listAllDonations() : [];
+    let transfers = canFinance ? listBeneficiaryTransfers() : [];
+
+    const supabaseAdmin = createServerSupabaseAdmin();
+    if (supabaseAdmin) {
+      try {
+        if (canCampaigns || canReports) {
+          const { data: supaCases } = await supabaseAdmin
+            .from('beneficiary_cases')
+            .select('*')
+            .order('created_at', { ascending: false });
+          if (Array.isArray(supaCases) && supaCases.length > 0) {
+            const mapped = supaCases.map((raw) =>
+              upsertMirroredCampaign(mapSupabaseCaseRow(raw as Record<string, unknown>))
+            );
+            allCampaigns = mergeCampaignCollections(allCampaigns, mapped);
+          }
+        }
+
+        if (canRequests) {
+          const { data: supaReqs } = await supabaseAdmin
+            .from('assistance_requests')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .limit(200);
+          if (Array.isArray(supaReqs) && supaReqs.length > 0) {
+            const seenTickets = new Set(reviewQueue.map((r) => r.referenceTicket));
+            for (const row of supaReqs) {
+              const rec = row as Record<string, unknown>;
+              const ticket = String(rec.reference_ticket || rec.id);
+              if (seenTickets.has(ticket)) continue;
+              seenTickets.add(ticket);
+              reviewQueue.push({
+                id: String(rec.id),
+                referenceTicket: ticket,
+                beneficiaryUserId: rec.beneficiary_user_id ? String(rec.beneficiary_user_id) : null,
+                applicantFullName: rec.applicant_full_name ? String(rec.applicant_full_name) : null,
+                category: (rec.category as CaseCategory) || 'general_sadaqah',
+                wilaya: String(rec.wilaya || 'Algiers'),
+                requestedAmountDzd: Number(rec.requested_amount_dzd || 0),
+                householdSize: Number(rec.household_size || 1),
+                situationSummary: String(rec.situation_summary || ''),
+                payoutMethod: rec.payout_method ? (String(rec.payout_method) as PayoutMethod) : null,
+                maskedPayoutAccount: rec.payout_account_number
+                  ? maskAccountNumber(String(rec.payout_account_number))
+                  : null,
+                payoutBankName: rec.payout_bank_name ? String(rec.payout_bank_name) : null,
+                documentFilename: rec.document_filename ? String(rec.document_filename) : null,
+                linkedCaseId: rec.linked_case_id ? String(rec.linked_case_id) : null,
+                status: (rec.status as CaseStatus) || 'pending_review',
+                createdAt: String(rec.created_at || new Date().toISOString()),
+              });
+            }
+          }
+        }
+
+        if (canFinance) {
+          const [supaDonRes, supaTrfRes] = await Promise.all([
+            supabaseAdmin
+              .from('donation_pledges')
+              .select('*')
+              .order('created_at', { ascending: false })
+              .limit(200),
+            supabaseAdmin
+              .from('beneficiary_transfers')
+              .select('*')
+              .order('created_at', { ascending: false })
+              .limit(200),
+          ]);
+
+          if (Array.isArray(supaDonRes.data) && supaDonRes.data.length > 0) {
+            const seenReceipts = new Set(donations.map((d) => d.receiptNumber));
+            for (const row of supaDonRes.data) {
+              const rec = row as Record<string, unknown>;
+              const receiptNumber = String(rec.receipt_number || rec.id);
+              if (seenReceipts.has(receiptNumber)) continue;
+              seenReceipts.add(receiptNumber);
+              donations.push({
+                id: String(rec.id),
+                receiptNumber,
+                donorId: String(rec.donor_id || ''),
+                donorDisplayName: Boolean(rec.is_anonymous)
+                  ? 'Anonymous Donor'
+                  : String(rec.donor_display_name || 'Donor'),
+                isAnonymous: Boolean(rec.is_anonymous),
+                caseId: String(rec.case_id || rec.case_code || ''),
+                caseCode: String(rec.case_code || 'CASE'),
+                amountDzd: Number(rec.amount_dzd || 0),
+                pledgeKind: (rec.pledge_kind as PledgeKind) || 'zakat',
+                paymentMethod: (rec.payment_method as PaymentMethod) || 'pledge_intent',
+                status: (rec.status as PledgeStatus) || 'recorded',
+                gatewayReference: rec.gateway_reference ? String(rec.gateway_reference) : null,
+                isDemo: Boolean(rec.is_demo),
+                paymentMode: (rec.payment_mode as PaymentMode) || 'pledge',
+                emailConfirmationSent: true,
+                message: rec.message ? String(rec.message) : null,
+                createdAt: String(rec.created_at || new Date().toISOString()),
+              });
+            }
+          }
+
+          if (Array.isArray(supaTrfRes.data) && supaTrfRes.data.length > 0) {
+            const seenRefs = new Set(transfers.map((t) => t.referenceCode));
+            for (const row of supaTrfRes.data) {
+              const rec = row as Record<string, unknown>;
+              const referenceCode = String(rec.reference_code || rec.id);
+              if (seenRefs.has(referenceCode)) continue;
+              seenRefs.add(referenceCode);
+              transfers.push({
+                id: String(rec.id),
+                referenceCode,
+                requestId: rec.request_id ? String(rec.request_id) : null,
+                campaignId: rec.campaign_id ? String(rec.campaign_id) : null,
+                campaignCode: null,
+                beneficiaryUserId: rec.beneficiary_user_id ? String(rec.beneficiary_user_id) : null,
+                beneficiaryDisplayLabel: String(rec.beneficiary_display_label || ''),
+                payoutMethod: (rec.payout_method as PayoutMethod) || 'ccp',
+                maskedDestination: String(rec.masked_destination || '•••• DEMO'),
+                amountDzd: Number(rec.amount_dzd || 0),
+                status: (rec.status as TransferStatus) || 'pending',
+                isDemo: rec.is_demo !== undefined ? Boolean(rec.is_demo) : true,
+                providerName: String(rec.provider_name || 'Algérie Poste CCP Transfer (DEMO MODE)'),
+                receiptReference: String(rec.receipt_reference || referenceCode),
+                adminNotes: rec.admin_notes ? String(rec.admin_notes) : null,
+                createdAt: String(rec.created_at || new Date().toISOString()),
+                completedAt: rec.completed_at ? String(rec.completed_at) : null,
+              });
+            }
+          }
+        }
+      } catch (err) {
+        console.error('Supabase admin dashboard merge fallback:', err);
+      }
+    }
+
     const campaignsWithDocs = allCampaigns.map((c) => ({
       ...c,
       documents: hasAdminPermission(user, 'verify_documents') ? listCampaignDocuments(c.id) : [],
@@ -2321,12 +3003,12 @@ async function bootstrapServer() {
       permissions: resolveEffectivePermissions(user.role, user.adminPermissions),
       isPlatformOwner: canManageAdmins,
       stats: getPlatformImpactStats(),
-      reviewQueue: canRequests ? listAssistanceRequestsForAdmin() : [],
+      reviewQueue,
       campaigns: campaignsWithDocs,
       users: canUsers ? listAllUsers() : [],
       fraudReports: canReports ? listFraudReports() : [],
-      donations: canFinance ? listAllDonations() : [],
-      transfers: canFinance ? listBeneficiaryTransfers() : [],
+      donations,
+      transfers,
       auditLogs: canManageAdmins || user.role === 'admin' ? listAuditLogs(50) : [],
       adminManagement: canManageAdmins
         ? {
@@ -3167,33 +3849,45 @@ async function bootstrapServer() {
     }
   });
 
-  // Mount Vite dev middleware or production static assets
-  const distPath = path.resolve(__dirname, 'dist');
-  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(distPath);
-  if (isProd) {
-    app.use(express.static(distPath));
-    app.use((req, res, next) => {
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
-        next();
-        return;
-      }
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
-  } else {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
+  // Mount Vite dev middleware or production static assets when running standalone Node server
+  if (options.mountFrontend !== false) {
+    const distPath = path.resolve(__dirname, 'dist');
+    const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(distPath);
+    if (isProd) {
+      app.use(express.static(distPath));
+      app.use((req, res, next) => {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          next();
+          return;
+        }
+        res.sendFile(path.join(distPath, 'index.html'));
+      });
+    } else {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    }
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Sadaqati server running on http://0.0.0.0:${PORT}`);
-  });
+  return app;
 }
 
-bootstrapServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+const isDirectEntrypoint =
+  Boolean(process.argv[1]) && path.resolve(process.argv[1]) === __filename;
+
+if (!IS_VERCEL && isDirectEntrypoint) {
+  createApiApp({ mountFrontend: true })
+    .then((app) => {
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(`Sadaqati server running on http://0.0.0.0:${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error('Failed to start server:', err);
+      process.exit(1);
+    });
+}
+

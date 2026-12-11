@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader } from '../components/ui/card';
 import { Input } from '../components/ui/input';
@@ -8,6 +8,7 @@ import { Label } from '../components/ui/label';
 import { Select } from '../components/ui/select';
 import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../contexts/AuthContext';
+import { isStaffRole } from '../lib/admin-rbac';
 import {
   ALGERIA_WILAYAS,
   SUPPORTED_COUNTRIES,
@@ -16,9 +17,16 @@ import {
 } from '../lib/validation';
 import type { Locale, UserRole } from '../types/database';
 
+function roleDashboardPath(role: UserRole): string {
+  if (isStaffRole(role)) return '/dashboard/admin';
+  if (role === 'organizer') return '/dashboard/organizer';
+  if (role === 'beneficiary') return '/dashboard/beneficiary';
+  return '/dashboard/donor';
+}
+
 export function RegisterPage() {
   const { t, locale } = useI18n();
-  const { register, isLoading } = useAuth();
+  const { user, register, isLoading, isSessionRestoring } = useAuth();
   const navigate = useNavigate();
 
   const [fullName, setFullName] = useState('');
@@ -33,6 +41,13 @@ export function RegisterPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [authError, setAuthError] = useState<string | null>(null);
+  const [confirmationMessage, setConfirmationMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isSessionRestoring && user) {
+      navigate(roleDashboardPath(user.role), { replace: true });
+    }
+  }, [isSessionRestoring, user, navigate]);
 
   const busy = isLoading || submitting;
 
@@ -59,22 +74,25 @@ export function RegisterPage() {
 
     setErrors({});
     setAuthError(null);
+    setConfirmationMessage(null);
     setSubmitting(true);
 
     try {
       const res = await register(input);
+      if (res.ok && res.requiresEmailConfirmation) {
+        setConfirmationMessage(
+          res.message ||
+            'Account created. Please check your email inbox and click the confirmation link before signing in.'
+        );
+        return;
+      }
+
       if (!res.ok || !res.user) {
         setAuthError(res.error || 'Registration failed.');
         return;
       }
 
-      if (res.user.role === 'organizer') {
-        navigate('/dashboard/organizer');
-      } else if (res.user.role === 'beneficiary') {
-        navigate('/dashboard/beneficiary');
-      } else {
-        navigate('/dashboard/donor');
-      }
+      navigate(roleDashboardPath(res.user.role));
     } finally {
       setSubmitting(false);
     }
@@ -230,6 +248,25 @@ export function RegisterPage() {
               <p className="text-xs text-[#991B1B] dark:text-red-400">
                 {t(errors.acceptedPrivacy)}
               </p>
+            )}
+
+            {confirmationMessage && (
+              <div
+                role="status"
+                data-testid="register-confirmation-alert"
+                className="flex flex-col gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-sm font-medium text-[#065F46] dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
+              >
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span dir="auto">{confirmationMessage}</span>
+                </div>
+                <Link
+                  to="/login"
+                  className="self-start text-xs font-semibold underline hover:text-[#047857] dark:hover:text-emerald-200"
+                >
+                  {t('auth.loginLink')}
+                </Link>
+              </div>
             )}
 
             {authError && (

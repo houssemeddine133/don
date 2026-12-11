@@ -1,15 +1,37 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
-import type { AccountStatus, Locale, UserProfile, UserRole } from '../types/database';
+import type {
+  AccountStatus,
+  AdminPermission,
+  AdminStaffRole,
+  Locale,
+  UserProfile,
+  UserRole,
+} from '../types/database';
 import { useSupabase } from './SupabaseContext';
 import { getSupabaseProjectHost } from '../lib/supabase';
-import { INITIAL_SUPER_ADMIN_EMAIL, normalizeEmail } from '../lib/admin-rbac';
+import {
+  ALL_ADMIN_PERMISSIONS,
+  INITIAL_SUPER_ADMIN_EMAIL,
+  normalizeEmail,
+  sanitizePermissionsForRole,
+} from '../lib/admin-rbac';
 import {
   classifyNetworkFailure,
   fetchWithTimeout,
+  isSupabaseDuplicateSignupUser,
   mapSupabaseAuthError,
   parseJsonSafely,
+  resolveEmailRedirectUrl,
 } from '../lib/auth-client';
+
+interface RegisterResult {
+  ok: boolean;
+  requiresEmailConfirmation?: boolean;
+  message?: string;
+  error?: string;
+  user?: UserProfile;
+}
 
 interface AuthContextValue {
   user: UserProfile | null;
@@ -29,7 +51,7 @@ interface AuthContextValue {
     country?: string;
     preferredLocale: Locale;
     acceptedPrivacy: boolean;
-  }) => Promise<{ ok: boolean; error?: string; user?: UserProfile }>;
+  }) => Promise<RegisterResult>;
   updateProfile: (input: {
     fullName: string;
     wilaya: string;
@@ -51,24 +73,43 @@ function isBrowserOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
-function isGatewayUnavailableStatus(status: number): boolean {
-  return status === 502 || status === 503 || status === 504;
+function isApiFallbackStatus(status: number): boolean {
+  return status === 404 || status === 405 || status >= 502;
 }
 
 function buildProfileFromSupabaseUser(
   supaUser: SupabaseUser,
-  profileRow?: Record<string, unknown> | null
+  profileRow?: Record<string, unknown> | null,
+  adminRoleRow?: Record<string, unknown> | null
 ): UserProfile {
   const email = normalizeEmail(supaUser.email || '');
   const meta = (supaUser.user_metadata || {}) as Record<string, unknown>;
   const isOwner = email === normalizeEmail(INITIAL_SUPER_ADMIN_EMAIL);
-  const rawRole = String(profileRow?.role || meta.role || 'donor');
-  const safeFallbackRole: UserRole =
-    isOwner
-      ? 'super_admin'
-      : rawRole === 'organizer' || rawRole === 'beneficiary' || rawRole === 'donor'
-        ? rawRole
-        : 'donor';
+  const rawMetaRole = String(meta.role || 'donor');
+  const safeMetaRole: UserRole =
+    rawMetaRole === 'organizer' || rawMetaRole === 'beneficiary' || rawMetaRole === 'donor'
+      ? rawMetaRole
+      : 'donor';
+
+  let resolvedRole: UserRole = (profileRow?.role as UserRole) || safeMetaRole;
+  let adminPermissions: AdminPermission[] | undefined;
+  let isPlatformOwner = false;
+
+  if (isOwner) {
+    resolvedRole = 'super_admin';
+    adminPermissions = [...ALL_ADMIN_PERMISSIONS];
+    isPlatformOwner = true;
+  } else if (adminRoleRow && adminRoleRow.is_active) {
+    resolvedRole = (
+      adminRoleRow.admin_role === 'super_admin' ? 'admin' : adminRoleRow.admin_role
+    ) as AdminStaffRole;
+    adminPermissions = sanitizePermissionsForRole(
+      resolvedRole === 'moderator' ? 'moderator' : 'admin',
+      Array.isArray(adminRoleRow.permissions) ? (adminRoleRow.permissions as string[]) : undefined
+    );
+  } else if (resolvedRole === 'super_admin') {
+    resolvedRole = 'donor';
+  }
 
   const preferredLocaleRaw = String(profileRow?.preferred_locale || meta.preferred_locale || 'ar');
   const preferredLocale: Locale =
@@ -77,8 +118,9 @@ function buildProfileFromSupabaseUser(
   return {
     id: supaUser.id,
     email,
-    role: safeFallbackRole,
-    isPlatformOwner: isOwner,
+    role: resolvedRole,
+    adminPermissions,
+    isPlatformOwner,
     fullName: String(profileRow?.full_name || meta.full_name || email),
     wilaya: profileRow?.wilaya
       ? String(profileRow.wilaya)
@@ -90,7 +132,7 @@ function buildProfileFromSupabaseUser(
     organizerApproved:
       profileRow?.organizer_approved !== undefined
         ? Boolean(profileRow.organizer_approved)
-        : safeFallbackRole !== 'organizer',
+        : resolvedRole !== 'organizer',
     accountStatus: (profileRow?.account_status as AccountStatus) || 'active',
     createdAt: String(profileRow?.created_at || supaUser.created_at || new Date().toISOString()),
   };
@@ -103,7 +145,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(false);
   const [isSessionRestoring, setIsSessionRestoring] = useState(true);
   const inFlightRef = useRef(false);
-  const restoredOnceRef = useRef(false);
+  const lastRestoredKeyRef = useRef<string | null>(null);
 
   const {
     client: supabaseClient,
@@ -112,13 +154,69 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     isInitializing: isSupabaseInitializing,
   } = useSupabase();
 
-  // Restore active session from HttpOnly server cookie or Supabase session on mount
+  const fetchSupabaseProfileAndRole = useCallback(
+    async (supaUser: SupabaseUser) => {
+      let profileRow: Record<string, unknown> | null = null;
+      let adminRoleRow: Record<string, unknown> | null = null;
+
+      if (supabaseClient) {
+        const [profRes, adminRes] = await Promise.allSettled([
+          supabaseClient
+            .from('profiles')
+            .select(
+              'role, full_name, wilaya, country, preferred_locale, organizer_approved, account_status, created_at'
+            )
+            .eq('id', supaUser.id)
+            .maybeSingle(),
+          supabaseClient
+            .from('admin_roles')
+            .select('admin_role, permissions, is_active')
+            .eq('user_id', supaUser.id)
+            .maybeSingle(),
+        ]);
+
+        if (profRes.status === 'fulfilled' && !profRes.value.error) {
+          profileRow = (profRes.value.data as Record<string, unknown> | null) ?? null;
+        }
+        if (adminRes.status === 'fulfilled' && !adminRes.value.error) {
+          adminRoleRow = (adminRes.value.data as Record<string, unknown> | null) ?? null;
+        }
+      }
+
+      return { profileRow, adminRoleRow };
+    },
+    [supabaseClient]
+  );
+
+  // Restore active session from HttpOnly server cookie or Supabase session (including PKCE URL code exchange)
   useEffect(() => {
-    if (isSupabaseInitializing || restoredOnceRef.current) {
+    if (isSupabaseInitializing) {
       return;
     }
-    restoredOnceRef.current = true;
+    const restoreKey = supabaseSession?.access_token
+      ? `sb:${supabaseSession.access_token}`
+      : 'cookie';
+    if (lastRestoredKeyRef.current === restoreKey) {
+      return;
+    }
+    lastRestoredKeyRef.current = restoreKey;
     let active = true;
+
+    async function hydrateSupabaseFallbackProfile() {
+      if (!supabaseSession?.user || !active) return;
+      const { profileRow, adminRoleRow } = await fetchSupabaseProfileAndRole(supabaseSession.user);
+      if (!active) return;
+
+      if (profileRow?.account_status === 'suspended' || (adminRoleRow && adminRoleRow.is_active === false)) {
+        await supabaseClient?.auth.signOut().catch(() => {});
+        setUser(null);
+        setToken(null);
+        return;
+      }
+
+      setUser(buildProfileFromSupabaseUser(supabaseSession.user, profileRow, adminRoleRow));
+      setToken(supabaseSession.access_token);
+    }
 
     async function restoreSession() {
       try {
@@ -143,15 +241,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        // If backend is temporarily unreachable but Supabase browser session exists, keep user signed in
-        if (!res.ok && isGatewayUnavailableStatus(res.status) && supabaseSession?.user && active) {
-          setUser(buildProfileFromSupabaseUser(supabaseSession.user));
-          setToken(supabaseSession.access_token);
+        // Preserve valid browser Supabase sessions even if /api/auth/session returned { user: null }
+        // (for instance when the serverless handler lacks server-side Supabase env vars or cookies expired).
+        if (supabaseSession?.user && active) {
+          await hydrateSupabaseFallbackProfile();
+        } else if (res.ok && active) {
+          setUser(null);
+          setToken(null);
         }
       } catch {
         if (supabaseSession?.user && active) {
-          setUser(buildProfileFromSupabaseUser(supabaseSession.user));
-          setToken(supabaseSession.access_token);
+          await hydrateSupabaseFallbackProfile();
         }
       } finally {
         if (active) {
@@ -164,7 +264,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [isSupabaseInitializing, supabaseSession]);
+  }, [fetchSupabaseProfileAndRole, isSupabaseInitializing, supabaseClient, supabaseSession]);
 
   const tryDirectSupabaseLogin = useCallback(
     async (
@@ -189,29 +289,114 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return { ok: false, error: 'Invalid email or password.' };
         }
 
-        let profileRow: Record<string, unknown> | null = null;
-        try {
-          const { data: prof } = await supabaseClient
-            .from('profiles')
-            .select(
-              'role, full_name, wilaya, country, preferred_locale, organizer_approved, account_status, created_at'
-            )
-            .eq('id', data.user.id)
-            .maybeSingle();
-          profileRow = prof as Record<string, unknown> | null;
-        } catch {
-          profileRow = null;
-        }
+        const { profileRow, adminRoleRow } = await fetchSupabaseProfileAndRole(data.user);
 
         if (profileRow?.account_status === 'suspended') {
           await supabaseClient.auth.signOut().catch(() => {});
           return { ok: false, error: 'This account has been suspended by an administrator.' };
         }
+        if (adminRoleRow && adminRoleRow.is_active === false) {
+          await supabaseClient.auth.signOut().catch(() => {});
+          return {
+            ok: false,
+            error: 'This administrator account has been deactivated by the Super Admin.',
+          };
+        }
 
-        const profile = buildProfileFromSupabaseUser(data.user, profileRow);
+        const profile = buildProfileFromSupabaseUser(data.user, profileRow, adminRoleRow);
+        lastRestoredKeyRef.current = `sb:${data.session.access_token}`;
         setUser(profile);
         setToken(data.session.access_token);
         return { ok: true, user: profile };
+      } catch (err) {
+        return {
+          ok: false,
+          error: classifyNetworkFailure(err, isBrowserOffline(), supabaseHost),
+        };
+      }
+    },
+    [fetchSupabaseProfileAndRole, isSupabaseConfigured, supabaseClient]
+  );
+
+  const tryDirectSupabaseSignup = useCallback(
+    async (input: {
+      fullName: string;
+      email: string;
+      password: string;
+      role: UserRole;
+      wilaya: string;
+      country?: string;
+      preferredLocale: Locale;
+      acceptedPrivacy: boolean;
+    }): Promise<RegisterResult | null> => {
+      if (!isSupabaseConfigured || !supabaseClient) {
+        return null;
+      }
+
+      const supabaseHost = getSupabaseProjectHost();
+      const emailRedirectTo = resolveEmailRedirectUrl(
+        typeof window !== 'undefined' ? window.location.origin : undefined,
+        '/login'
+      );
+
+      try {
+        const { data: signUpData, error: signUpError } = await supabaseClient.auth.signUp({
+          email: normalizeEmail(input.email),
+          password: input.password,
+          options: {
+            emailRedirectTo,
+            data: {
+              full_name: input.fullName,
+              role: input.role,
+              wilaya: input.wilaya,
+              country: input.country || 'Algeria',
+              preferred_locale: input.preferredLocale,
+            },
+          },
+        });
+
+        if (signUpError) {
+          return { ok: false, error: mapSupabaseAuthError(signUpError, supabaseHost) };
+        }
+        if (!signUpData.user) {
+          return { ok: false, error: 'Registration failed. Please try again.' };
+        }
+        if (isSupabaseDuplicateSignupUser(signUpData.user)) {
+          return { ok: false, error: 'An account with this email already exists.' };
+        }
+
+        if (signUpData.session) {
+          try {
+            await supabaseClient.from('profiles').upsert(
+              {
+                id: signUpData.user.id,
+                role: input.role,
+                full_name: input.fullName,
+                wilaya: input.wilaya,
+                country: input.country || 'Algeria',
+                preferred_locale: input.preferredLocale,
+                organizer_approved: input.role !== 'organizer',
+                account_status: input.role === 'organizer' ? 'pending_approval' : 'active',
+              },
+              { onConflict: 'id', ignoreDuplicates: true }
+            );
+          } catch {
+            // Trigger 008 creates the profile if direct upsert is blocked by RLS
+          }
+
+          const profile = buildProfileFromSupabaseUser(signUpData.user);
+          lastRestoredKeyRef.current = `sb:${signUpData.session.access_token}`;
+          setUser(profile);
+          setToken(signUpData.session.access_token);
+          return { ok: true, user: profile };
+        }
+
+        return {
+          ok: true,
+          requiresEmailConfirmation: true,
+          message:
+            'Account created. Please check your email inbox and click the confirmation link before signing in.',
+        };
       } catch (err) {
         return {
           ok: false,
@@ -249,6 +434,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }>(res);
 
         if (res.ok && data?.user) {
+          if (data.token && data.refreshToken) {
+            lastRestoredKeyRef.current = `sb:${data.token}`;
+          }
           setUser(data.user);
           setToken(data.token || null);
           if (supabaseClient && data.token && data.refreshToken) {
@@ -262,8 +450,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return { ok: true, user: data.user };
         }
 
-        // Only fall back to direct browser Supabase Auth if backend proxy is unavailable (502/503/504)
-        if (isGatewayUnavailableStatus(res.status)) {
+        // Fall back to direct browser Supabase Auth if backend proxy is unavailable
+        if (isApiFallbackStatus(res.status)) {
           const direct = await tryDirectSupabaseLogin(email, password);
           if (direct) return direct;
         }
@@ -298,7 +486,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       country?: string;
       preferredLocale: Locale;
       acceptedPrivacy: boolean;
-    }) => {
+    }): Promise<RegisterResult> => {
       if (inFlightRef.current) {
         return { ok: false, error: 'A registration request is already in progress. Please wait.' };
       }
@@ -319,11 +507,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const { data, nonJsonError } = await parseJsonSafely<{
           token?: string;
           refreshToken?: string;
-          user?: UserProfile;
+          requiresEmailConfirmation?: boolean;
+          message?: string;
+          user?: UserProfile | null;
           error?: string;
         }>(res);
 
+        if (res.ok && data?.requiresEmailConfirmation) {
+          return {
+            ok: true,
+            requiresEmailConfirmation: true,
+            message:
+              data.message ||
+              'Account created. Please check your email inbox and click the confirmation link before signing in.',
+          };
+        }
+
         if (res.ok && data?.user) {
+          if (data.token && data.refreshToken) {
+            lastRestoredKeyRef.current = `sb:${data.token}`;
+          }
           setUser(data.user);
           setToken(data.token || null);
           if (supabaseClient && data.token && data.refreshToken) {
@@ -337,36 +540,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return { ok: true, user: data.user };
         }
 
-        if (isGatewayUnavailableStatus(res.status) && isSupabaseConfigured && supabaseClient) {
-          const { data: signUpData, error: signUpError } = await supabaseClient.auth.signUp({
-            email: normalizeEmail(input.email),
-            password: input.password,
-            options: {
-              emailRedirectTo:
-                typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined,
-              data: {
-                full_name: input.fullName,
-                role: input.role,
-                wilaya: input.wilaya,
-                country: input.country || 'Algeria',
-                preferred_locale: input.preferredLocale,
-              },
-            },
-          });
-
-          if (signUpError) {
-            return { ok: false, error: mapSupabaseAuthError(signUpError, supabaseHost) };
-          }
-          if (signUpData.user && signUpData.session) {
-            const profile = buildProfileFromSupabaseUser(signUpData.user);
-            setUser(profile);
-            setToken(signUpData.session.access_token);
-            return { ok: true, user: profile };
-          }
-          return {
-            ok: false,
-            error: 'Account created. Please check your email inbox to confirm your address before signing in.',
-          };
+        if (isApiFallbackStatus(res.status)) {
+          const direct = await tryDirectSupabaseSignup(input);
+          if (direct) return direct;
         }
 
         return {
@@ -374,6 +550,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           error: data?.error || nonJsonError || 'Registration failed.',
         };
       } catch (err) {
+        const direct = await tryDirectSupabaseSignup(input);
+        if (direct) return direct;
+
         return {
           ok: false,
           error: classifyNetworkFailure(err, isBrowserOffline(), supabaseHost),
@@ -383,7 +562,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsLoading(false);
       }
     },
-    [isSupabaseConfigured, supabaseClient]
+    [isSupabaseConfigured, supabaseClient, tryDirectSupabaseSignup]
   );
 
   const updateProfile = useCallback(

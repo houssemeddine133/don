@@ -1,13 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { AlertCircle, ShieldCheck } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { AlertCircle, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../contexts/AuthContext';
+import { useSupabase } from '../contexts/SupabaseContext';
 import { isStaffRole } from '../lib/admin-rbac';
+import { extractUrlAuthError, hasAuthCallbackParams } from '../lib/auth-client';
 import { validateLoginForm, type ValidationErrors } from '../lib/validation';
 import type { UserRole } from '../types/database';
 
@@ -29,13 +31,16 @@ export function LoginPage() {
   const { t } = useI18n();
   const { user, login, startPreviewSession, setSessionDirect, isLoading, isSessionRestoring } =
     useAuth();
+  const { isConfigured: isSupabaseBrowserConfigured } = useSupabase();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [authError, setAuthError] = useState<string | null>(null);
+  const [callbackNotice, setCallbackNotice] = useState<string | null>(null);
 
   const [ownerStatus, setOwnerStatus] = useState<OwnerSetupStatus | null>(null);
   const [showOwnerSetup, setShowOwnerSetup] = useState(false);
@@ -45,6 +50,20 @@ export function LoginPage() {
   const [ownerPasscode, setOwnerPasscode] = useState('');
   const [ownerError, setOwnerError] = useState<string | null>(null);
   const [claimingOwner, setClaimingOwner] = useState(false);
+
+  useEffect(() => {
+    const urlError = extractUrlAuthError(location.search, location.hash);
+    if (urlError) {
+      setAuthError(urlError);
+      setCallbackNotice(null);
+      return;
+    }
+    if (!isSessionRestoring && !user && hasAuthCallbackParams(location.search, location.hash)) {
+      setCallbackNotice(
+        'Your email confirmation was received. If you were not signed in automatically, please sign in below with your email and password.'
+      );
+    }
+  }, [isSessionRestoring, location.hash, location.search, user]);
 
   useEffect(() => {
     fetch('/api/auth/owner-setup-status')
@@ -140,8 +159,10 @@ export function LoginPage() {
     }
   };
 
+  const supabaseActive = Boolean(isSupabaseBrowserConfigured || ownerStatus?.supabaseConfigured);
+  const showPreviewAccounts = Boolean(ownerStatus && !supabaseActive);
   const showFirstRunOwnerCard = Boolean(
-    ownerStatus && !ownerStatus.supabaseConfigured && !ownerStatus.ownerClaimed
+    ownerStatus && !supabaseActive && !ownerStatus.ownerClaimed
   );
 
   return (
@@ -183,6 +204,17 @@ export function LoginPage() {
               )}
             </div>
 
+            {callbackNotice && !authError && (
+              <div
+                role="status"
+                data-testid="login-callback-notice"
+                className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-[#065F46] dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
+              >
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                <span dir="auto">{callbackNotice}</span>
+              </div>
+            )}
+
             {authError && (
               <div
                 role="alert"
@@ -209,7 +241,7 @@ export function LoginPage() {
             </Link>
           </p>
 
-          {!ownerStatus?.supabaseConfigured && (
+          {showPreviewAccounts && (
             <div className="border-t border-[#E2DDD3] pt-5 dark:border-stone-800">
               <h4 className="text-xs font-semibold uppercase tracking-wider text-[#57534E] dark:text-stone-400">
                 {t('auth.previewAccountsTitle')}

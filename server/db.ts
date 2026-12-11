@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { INITIAL_VERIFIED_CASES } from '../src/data/cases.ts';
@@ -52,7 +53,10 @@ import type {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DATA_DIR = path.resolve(__dirname, '..', 'data');
+const IS_VERCEL = Boolean(process.env.VERCEL || process.env.VERCEL_ENV || process.env.NOW_REGION);
+const DATA_DIR = IS_VERCEL
+  ? path.join(os.tmpdir(), 'sadaqati-data')
+  : path.resolve(__dirname, '..', 'data');
 const DB_PATH = path.join(DATA_DIR, 'sadaqati.db');
 
 export interface StoredUserRecord {
@@ -1074,7 +1078,27 @@ export function upsertMirroredCampaign(campaign: PublicBeneficiaryCase): PublicB
   const db = getDb();
   const existing = getCampaignById(campaign.id) || getCampaignById(campaign.publicCode);
   if (existing) {
-    return existing;
+    const nextPledged = Math.max(existing.pledgedAmountDzd, Math.round(campaign.pledgedAmountDzd));
+    const nextDonors = Math.max(existing.donorsCount, Math.round(campaign.donorsCount));
+    db.prepare(`
+      UPDATE campaigns
+      SET pledged_amount_dzd = ?,
+          base_donors_count = MAX(base_donors_count, ?),
+          status = ?,
+          is_featured = ?,
+          verification_notes = COALESCE(?, verification_notes),
+          image_url = COALESCE(?, image_url)
+      WHERE id = ?
+    `).run(
+      nextPledged,
+      nextDonors,
+      campaign.status,
+      campaign.isFeatured ? 1 : 0,
+      campaign.verificationNotes || null,
+      campaign.imageUrl || null,
+      existing.id
+    );
+    return getCampaignById(existing.id) || { ...existing, ...campaign, pledgedAmountDzd: nextPledged, donorsCount: nextDonors };
   }
 
   const now = new Date().toISOString();

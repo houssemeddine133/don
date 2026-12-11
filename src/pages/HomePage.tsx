@@ -16,6 +16,8 @@ import { BeneficiaryCaseCard } from '../components/cases/BeneficiaryCaseCard';
 import { PledgeDialog } from '../components/cases/PledgeDialog';
 import { TransparencyImpactSection } from '../components/home/TransparencyImpactSection';
 import { useI18n } from '../i18n/I18nContext';
+import { useSupabase } from '../contexts/SupabaseContext';
+import { fetchPublicCampaignsSafe } from '../lib/campaign-client';
 import { INITIAL_VERIFIED_CASES } from '../data/cases';
 import { formatDzd } from '../lib/utils';
 import type {
@@ -26,6 +28,7 @@ import type {
 
 export function HomePage() {
   const { t, locale } = useI18n();
+  const { client: supabaseClient } = useSupabase();
   const [cases, setCases] = useState<PublicBeneficiaryCase[]>(INITIAL_VERIFIED_CASES);
   const [stats, setStats] = useState<PlatformImpactStats | null>(null);
   const [recentRequests, setRecentRequests] = useState<RecentApprovedRequestSummary[]>([]);
@@ -34,18 +37,12 @@ export function HomePage() {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/cases')
-      .then((res) => (res.ok ? res.json() : null))
+    fetchPublicCampaignsSafe({ supabaseClient })
       .then((data) => {
-        if (active && Array.isArray(data?.cases)) {
-          setCases(data.cases);
-        }
-        if (active && data?.stats) {
-          setStats(data.stats);
-        }
-        if (active && Array.isArray(data?.recentApprovedRequests)) {
-          setRecentRequests(data.recentApprovedRequests);
-        }
+        if (!active) return;
+        setCases(data.cases);
+        if (data.stats) setStats(data.stats);
+        setRecentRequests(data.recentApprovedRequests);
       })
       .catch(() => {
         // Keep baseline verified cases when offline
@@ -53,7 +50,7 @@ export function HomePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [supabaseClient]);
 
   const liveStats = useMemo<PlatformImpactStats>(() => {
     if (stats) return stats;
@@ -85,11 +82,10 @@ export function HomePage() {
 
   const handlePledgeSuccess = (updatedCase: PublicBeneficiaryCase) => {
     setCases((prev) => prev.map((c) => (c.id === updatedCase.id ? updatedCase : c)));
-    fetch('/api/cases')
-      .then((r) => (r.ok ? r.json() : null))
+    fetchPublicCampaignsSafe({ supabaseClient })
       .then((data) => {
-        if (data?.stats) setStats(data.stats);
-        if (Array.isArray(data?.recentApprovedRequests)) {
+        if (data.stats) setStats(data.stats);
+        if (Array.isArray(data.recentApprovedRequests)) {
           setRecentRequests(data.recentApprovedRequests);
         }
       })

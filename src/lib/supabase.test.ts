@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSupabaseBrowserClient, isSupabaseConfigValid } from './supabase';
+import {
+  createSupabaseBrowserClient,
+  getPublicSupabaseEnv,
+  isSupabaseConfigValid,
+} from './supabase.ts';
 
 test('isSupabaseConfigValid returns false when env vars are missing or empty', () => {
   assert.equal(isSupabaseConfigValid({}), false);
@@ -17,6 +21,15 @@ test('isSupabaseConfigValid returns true for valid https URL and anon key', () =
     }),
     true
   );
+});
+
+test('getPublicSupabaseEnv supports publishable key aliases and strips quotes/trailing slashes', () => {
+  const cfg = getPublicSupabaseEnv({
+    VITE_SUPABASE_URL: ' "https://proj.supabase.co/" ',
+    VITE_SUPABASE_PUBLISHABLE_KEY: "'sb_publishable_test_123'",
+  });
+  assert.equal(cfg.url, 'https://proj.supabase.co');
+  assert.equal(cfg.anonKey, 'sb_publishable_test_123');
 });
 
 test('createSupabaseBrowserClient returns null when unconfigured and a client when valid', () => {

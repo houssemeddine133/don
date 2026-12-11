@@ -3,50 +3,27 @@ import { FileText, ShieldCheck } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { TransparencyImpactSection } from '../components/home/TransparencyImpactSection';
 import { useI18n } from '../i18n/I18nContext';
+import { useSupabase } from '../contexts/SupabaseContext';
+import { fetchTransparencySafe, type TransparencyPayload } from '../lib/campaign-client';
 import { INITIAL_VERIFIED_CASES } from '../data/cases';
 import { formatDzd } from '../lib/utils';
-import type {
-  CampaignUpdateRecord,
-  PlatformImpactStats,
-  PublicBeneficiaryCase,
-} from '../types/database';
-
-interface TransparencyPayload {
-  stats: PlatformImpactStats;
-  campaigns: PublicBeneficiaryCase[];
-  updates: CampaignUpdateRecord[];
-  recentDonations: Array<{
-    id: string;
-    receiptNumber: string;
-    donorDisplayName: string;
-    caseCode: string;
-    amountDzd: number;
-    pledgeKind: string;
-    paymentMethod: string;
-    status: string;
-    createdAt: string;
-  }>;
-  auditTrail: Array<{
-    id: string;
-    action: string;
-    entityType: string;
-    summary: string;
-    createdAt: string;
-  }>;
-}
 
 export function TransparencyPage() {
   const { t, locale } = useI18n();
+  const { client: supabaseClient } = useSupabase();
   const [data, setData] = useState<TransparencyPayload | null>(null);
 
   useEffect(() => {
-    fetch('/api/transparency')
-      .then((res) => (res.ok ? res.json() : null))
+    let active = true;
+    fetchTransparencySafe({ supabaseClient })
       .then((payload) => {
-        if (payload) setData(payload);
+        if (active && payload) setData(payload);
       })
       .catch(() => {});
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [supabaseClient]);
 
   const campaigns = data?.campaigns || INITIAL_VERIFIED_CASES;
   const stats = data?.stats || {

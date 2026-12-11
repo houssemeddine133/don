@@ -53,6 +53,7 @@ export default function App() {
                     <Route path="/terms" element={<ContactFaqPage />} />
                     <Route path="/guidelines" element={<ContactFaqPage />} />
                     <Route path="/login" element={<LoginPage />} />
+                    <Route path="/auth/callback" element={<LoginPage />} />
                     <Route path="/register" element={<RegisterPage />} />
                     <Route path="/accept-admin-invite" element={<AcceptAdminInvitePage />} />
                     <Route path="/dashboard/donor" element={<DonorDashboardPage />} />

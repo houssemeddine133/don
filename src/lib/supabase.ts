@@ -23,11 +23,19 @@ export function normalizeSupabaseUrl(rawUrl?: string | null): string | undefined
   return cleaned.replace(/\/+$/, '');
 }
 
-export function getPublicSupabaseEnv(): SupabaseEnvConfig {
-  const env = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env;
+export function getPublicSupabaseEnv(
+  envOverride?: Record<string, string | undefined>
+): SupabaseEnvConfig {
+  const env =
+    envOverride ||
+    (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env;
+  const rawKey =
+    env?.VITE_SUPABASE_ANON_KEY ||
+    env?.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    env?.VITE_SUPABASE_PUBLISHABLE_DEFAULT_KEY;
   return {
     url: normalizeSupabaseUrl(env?.VITE_SUPABASE_URL),
-    anonKey: cleanEnvValue(env?.VITE_SUPABASE_ANON_KEY),
+    anonKey: cleanEnvValue(rawKey),
   };
 }
 

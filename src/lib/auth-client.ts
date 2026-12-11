@@ -118,3 +118,86 @@ export async function fetchWithTimeout(
     clearTimeout(timer);
   }
 }
+
+function parseParamsFragment(raw?: string | null): URLSearchParams {
+  if (!raw) return new URLSearchParams();
+  const cleaned = raw.replace(/^[?#]+/, '');
+  return new URLSearchParams(cleaned);
+}
+
+export function extractUrlAuthError(
+  search?: string | null,
+  hash?: string | null
+): string | null {
+  const queryParams = parseParamsFragment(search);
+  const hashParams = parseParamsFragment(hash);
+
+  const errorCode =
+    queryParams.get('error_code') ||
+    hashParams.get('error_code') ||
+    '';
+  const error =
+    queryParams.get('error') ||
+    hashParams.get('error') ||
+    '';
+  const description =
+    queryParams.get('error_description') ||
+    hashParams.get('error_description') ||
+    '';
+
+  if (!error && !errorCode && !description) {
+    return null;
+  }
+
+  if (errorCode === 'otp_expired' || /expired/i.test(description)) {
+    return 'This email confirmation or sign-in link has expired. Please sign in or register again to request a fresh link.';
+  }
+  if (/invalid/i.test(description) && /link|token|otp/i.test(description)) {
+    return 'This verification link is invalid or has already been used. Please sign in with your email and password.';
+  }
+  if (description) {
+    return description;
+  }
+  if (error === 'access_denied') {
+    return 'Authentication was cancelled or denied. Please try signing in again.';
+  }
+  return error || 'Authentication callback failed.';
+}
+
+export function hasAuthCallbackParams(
+  search?: string | null,
+  hash?: string | null
+): boolean {
+  const queryParams = parseParamsFragment(search);
+  const hashParams = parseParamsFragment(hash);
+  return Boolean(
+    queryParams.has('code') ||
+      queryParams.has('token_hash') ||
+      hashParams.has('access_token') ||
+      hashParams.has('refresh_token')
+  );
+}
+
+export function resolveEmailRedirectUrl(
+  origin?: string | null,
+  path = '/login'
+): string | undefined {
+  if (!origin) return undefined;
+  try {
+    const parsed = new URL(origin.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return undefined;
+    }
+    const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+    return `${parsed.origin}${normalizedPath}`;
+  } catch {
+    return undefined;
+  }
+}
+
+export function isSupabaseDuplicateSignupUser(
+  user: { identities?: unknown[] | null } | null | undefined
+): boolean {
+  return Boolean(user && Array.isArray(user.identities) && user.identities.length === 0);
+}
+

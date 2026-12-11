@@ -6,6 +6,8 @@ import { Select } from '../components/ui/select';
 import { BeneficiaryCaseCard } from '../components/cases/BeneficiaryCaseCard';
 import { PledgeDialog } from '../components/cases/PledgeDialog';
 import { useI18n } from '../i18n/I18nContext';
+import { useSupabase } from '../contexts/SupabaseContext';
+import { fetchPublicCampaignsSafe } from '../lib/campaign-client';
 import { INITIAL_VERIFIED_CASES } from '../data/cases';
 import {
   ALGERIA_WILAYAS,
@@ -24,6 +26,7 @@ import { cn } from '../lib/utils';
 
 export function DiscoverPage() {
   const { t, locale } = useI18n();
+  const { client: supabaseClient } = useSupabase();
   const [cases, setCases] = useState<PublicBeneficiaryCase[]>(INITIAL_VERIFIED_CASES);
   const [categoryFilter, setCategoryFilter] = useState<'all' | CaseCategory>('all');
   const [countryFilter, setCountryFilter] = useState<string>('all');
@@ -35,10 +38,9 @@ export function DiscoverPage() {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/cases')
-      .then((res) => (res.ok ? res.json() : null))
+    fetchPublicCampaignsSafe({ supabaseClient })
       .then((data) => {
-        if (active && Array.isArray(data?.cases)) {
+        if (active) {
           setCases(data.cases);
         }
       })
@@ -46,7 +48,7 @@ export function DiscoverPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [supabaseClient]);
 
   const filteredCases = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
