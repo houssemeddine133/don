@@ -9,7 +9,7 @@ import type {
   UserRole,
 } from '../types/database';
 import { useSupabase } from './SupabaseContext';
-import { getSupabaseProjectHost } from '../lib/supabase';
+import { getConfiguredPublicSiteUrl, getSupabaseProjectHost } from '../lib/supabase';
 import {
   ALL_ADMIN_PERMISSIONS,
   INITIAL_SUPER_ADMIN_EMAIL,
@@ -23,7 +23,7 @@ import {
   isSupabaseDuplicateSignupUser,
   mapSupabaseAuthError,
   parseJsonSafely,
-  resolveEmailRedirectUrl,
+  resolvePasswordResetRedirectUrl,
 } from '../lib/auth-client';
 
 interface RegisterResult {
@@ -197,11 +197,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [supabaseClient]
   );
 
-  // Restore active session from HttpOnly server cookie or Supabase session (including PKCE URL code exchange)
+  // Restore active session from HttpOnly server cookie or Supabase session (never auto-login during password recovery)
   useEffect(() => {
     if (isSupabaseInitializing) {
       return;
     }
+
+    if (isPasswordRecovery || isRecoveryAccessToken(supabaseSession?.access_token)) {
+      lastRestoredKeyRef.current = 'recovery';
+      setUser(null);
+      setToken(null);
+      setIsSessionRestoring(false);
+      return;
+    }
+
     const restoreKey = supabaseSession?.access_token
       ? `sb:${supabaseSession.access_token}`
       : 'cookie';
@@ -273,7 +282,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [fetchSupabaseProfileAndRole, isSupabaseInitializing, supabaseClient, supabaseSession]);
+  }, [fetchSupabaseProfileAndRole, isPasswordRecovery, isSupabaseInitializing, supabaseClient, supabaseSession]);
 
   const tryDirectSupabaseLogin = useCallback(
     async (
@@ -343,8 +352,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const supabaseHost = getSupabaseProjectHost();
-      const emailRedirectTo = resolveEmailRedirectUrl(
+      const emailRedirectTo = resolvePasswordResetRedirectUrl(
         typeof window !== 'undefined' ? window.location.origin : undefined,
+        getConfiguredPublicSiteUrl(),
         '/login'
       );
 
@@ -685,8 +695,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       try {
         if (isSupabaseConfigured && supabaseClient) {
-          const redirectTo = resolveEmailRedirectUrl(
+          const redirectTo = resolvePasswordResetRedirectUrl(
             typeof window !== 'undefined' ? window.location.origin : undefined,
+            getConfiguredPublicSiteUrl(),
             '/reset-password'
           );
 

@@ -253,3 +253,109 @@ export function isRecoveryAccessToken(accessToken?: string | null): boolean {
   }
 }
 
+export interface SupabaseCallbackParams {
+  error: string | null;
+  code: string | null;
+  tokenHash: string | null;
+  type: string | null;
+  accessToken: string | null;
+  refreshToken: string | null;
+  hasAnyCallbackParam: boolean;
+}
+
+export function parseSupabaseCallbackParams(
+  search?: string | null,
+  hash?: string | null
+): SupabaseCallbackParams {
+  const queryParams = parseParamsFragment(search);
+  const hashParams = parseParamsFragment(hash);
+
+  const error = extractUrlAuthError(search, hash);
+  const code = queryParams.get('code') || null;
+  const tokenHash = queryParams.get('token_hash') || hashParams.get('token_hash') || null;
+  const type = queryParams.get('type') || hashParams.get('type') || null;
+  const accessToken = hashParams.get('access_token') || null;
+  const refreshToken = hashParams.get('refresh_token') || null;
+
+  const hasAnyCallbackParam = Boolean(
+    error || code || tokenHash || (accessToken && refreshToken)
+  );
+
+  return {
+    error,
+    code,
+    tokenHash,
+    type,
+    accessToken,
+    refreshToken,
+    hasAnyCallbackParam,
+  };
+}
+
+function isLocalhostOrigin(origin: string): boolean {
+  try {
+    const host = new URL(origin).hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  } catch {
+    return false;
+  }
+}
+
+export function resolvePasswordResetRedirectUrl(
+  windowOrigin?: string | null,
+  configuredSiteUrl?: string | null,
+  path = '/reset-password'
+): string | undefined {
+  const originCandidate = resolveEmailRedirectUrl(windowOrigin, path);
+  const configuredCandidate = resolveEmailRedirectUrl(configuredSiteUrl, path);
+
+  if (originCandidate && windowOrigin && !isLocalhostOrigin(windowOrigin)) {
+    return originCandidate;
+  }
+  if (configuredCandidate) {
+    return configuredCandidate;
+  }
+  return originCandidate;
+}
+
+export function stripAuthCallbackParamsFromUrl(rawHref: string): string {
+  try {
+    const parsed = new URL(rawHref);
+    const authQueryKeys = [
+      'code',
+      'token_hash',
+      'type',
+      'error',
+      'error_code',
+      'error_description',
+    ];
+    for (const key of authQueryKeys) {
+      parsed.searchParams.delete(key);
+    }
+
+    const hashParams = parseParamsFragment(parsed.hash);
+    const authHashKeys = [
+      'access_token',
+      'refresh_token',
+      'expires_in',
+      'expires_at',
+      'token_type',
+      'provider_token',
+      'provider_refresh_token',
+      'type',
+      'error',
+      'error_code',
+      'error_description',
+    ];
+    for (const key of authHashKeys) {
+      hashParams.delete(key);
+    }
+    const remainingHash = hashParams.toString();
+    parsed.hash = remainingHash ? `#${remainingHash}` : '';
+
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return rawHref;
+  }
+}
+

@@ -68,6 +68,21 @@ export function isSupabaseConfigValid(config: SupabaseEnvConfig): boolean {
   }
 }
 
+export function getConfiguredPublicSiteUrl(
+  envOverride?: Record<string, string | undefined>
+): string | undefined {
+  const env =
+    envOverride ||
+    (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env;
+  const candidate = normalizeSupabaseUrl(
+    env?.VITE_SITE_URL || env?.VITE_PUBLIC_SITE_URL || env?.VITE_APP_URL
+  );
+  if (!candidate || candidate.includes('MY_APP_URL')) {
+    return undefined;
+  }
+  return candidate;
+}
+
 export function createSupabaseBrowserClient(
   config: SupabaseEnvConfig = getPublicSupabaseEnv()
 ): SupabaseClient | null {
@@ -82,8 +97,10 @@ export function createSupabaseBrowserClient(
     auth: {
       persistSession: true,
       autoRefreshToken: true,
-      detectSessionInUrl: true,
-      flowType: 'pkce',
+      // Processed deterministically inside SupabaseProvider so tokens/errors/events never race React mount
+      detectSessionInUrl: false,
+      // Implicit flow ensures email recovery and confirmation links work across desktop & mobile browsers
+      flowType: 'implicit',
     },
   });
 }

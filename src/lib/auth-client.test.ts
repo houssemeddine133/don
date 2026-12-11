@@ -10,7 +10,10 @@ import {
   mapHttpStatusError,
   mapSupabaseAuthError,
   parseJsonSafely,
+  parseSupabaseCallbackParams,
   resolveEmailRedirectUrl,
+  resolvePasswordResetRedirectUrl,
+  stripAuthCallbackParamsFromUrl,
 } from './auth-client';
 
 describe('parseJsonSafely', () => {
@@ -155,6 +158,75 @@ describe('Supabase callback URL & signup helpers', () => {
     assert.equal(isRecoveryAccessToken(passwordJwt), false);
     assert.equal(isRecoveryAccessToken('invalid-token'), false);
     assert.equal(isRecoveryAccessToken(null), false);
+  });
+
+  it('parses callback parameters across PKCE, OTP token_hash, implicit hash, and errors', () => {
+    const hashRecovery = parseSupabaseCallbackParams(
+      '',
+      '#access_token=jwt_tok&refresh_token=ref_tok&type=recovery'
+    );
+    assert.equal(hashRecovery.accessToken, 'jwt_tok');
+    assert.equal(hashRecovery.refreshToken, 'ref_tok');
+    assert.equal(hashRecovery.type, 'recovery');
+    assert.equal(hashRecovery.hasAnyCallbackParam, true);
+
+    const pkce = parseSupabaseCallbackParams('?code=pkce_code_123&type=recovery', '');
+    assert.equal(pkce.code, 'pkce_code_123');
+    assert.equal(pkce.type, 'recovery');
+    assert.equal(pkce.hasAnyCallbackParam, true);
+
+    const otp = parseSupabaseCallbackParams('?token_hash=otp_hash&type=recovery', '');
+    assert.equal(otp.tokenHash, 'otp_hash');
+    assert.equal(otp.type, 'recovery');
+    assert.equal(otp.hasAnyCallbackParam, true);
+
+    const err = parseSupabaseCallbackParams(
+      '?error=access_denied&error_code=otp_expired&error_description=Link+expired',
+      ''
+    );
+    assert.ok(err.error?.toLowerCase().includes('expired'));
+    assert.equal(err.hasAnyCallbackParam, true);
+
+    const clean = parseSupabaseCallbackParams('?passwordReset=1', '');
+    assert.equal(clean.hasAnyCallbackParam, false);
+  });
+
+  it('prefers live non-localhost origin and replaces localhost with configured VITE_SITE_URL', () => {
+    assert.equal(
+      resolvePasswordResetRedirectUrl(
+        'https://sadaqati.vercel.app',
+        'https://fallback.vercel.app',
+        '/reset-password'
+      ),
+      'https://sadaqati.vercel.app/reset-password'
+    );
+    assert.equal(
+      resolvePasswordResetRedirectUrl(
+        'http://localhost:3000',
+        'https://sadaqati.vercel.app',
+        '/reset-password'
+      ),
+      'https://sadaqati.vercel.app/reset-password'
+    );
+    assert.equal(
+      resolvePasswordResetRedirectUrl('http://127.0.0.1:3000', undefined, '/reset-password'),
+      'http://127.0.0.1:3000/reset-password'
+    );
+  });
+
+  it('strips sensitive auth callback tokens and error parameters while preserving unrelated query params', () => {
+    assert.equal(
+      stripAuthCallbackParamsFromUrl(
+        'https://sadaqati.vercel.app/reset-password?code=abc&type=recovery&keep=1#access_token=secret&refresh_token=ref'
+      ),
+      '/reset-password?keep=1'
+    );
+    assert.equal(
+      stripAuthCallbackParamsFromUrl(
+        'https://sadaqati.vercel.app/login?passwordReset=1&error=access_denied&error_description=Expired'
+      ),
+      '/login?passwordReset=1'
+    );
   });
 });
 

@@ -142,6 +142,40 @@ import {
   mapSupabaseCaseRow,
   normalizeCampaignIdParam,
 } from './src/lib/campaigns.ts';
+import { isRecoveryAccessToken } from './src/lib/auth-client.ts';
+
+function isLocalhostHost(host: string): boolean {
+  const clean = host.split(':')[0].trim().toLowerCase();
+  return clean === 'localhost' || clean === '127.0.0.1' || clean === '::1';
+}
+
+function resolvePublicRequestOrigin(req: Request): string | undefined {
+  const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim();
+  const safeForwardedHost = /^[A-Za-z0-9.-]+(:\d+)?$/.test(rawHost) ? rawHost : '';
+  const proto = isHttpsRequest(req) ? 'https' : 'http';
+
+  if (safeForwardedHost && !isLocalhostHost(safeForwardedHost)) {
+    return `${proto}://${safeForwardedHost}`;
+  }
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.replace(/^https?:\/\//, '').replace(/\/+$/, '')}`;
+  }
+  if (process.env.VERCEL_URL) {
+    return `https://${process.env.VERCEL_URL.replace(/^https?:\/\//, '').replace(/\/+$/, '')}`;
+  }
+  if (process.env.SITE_URL && !process.env.SITE_URL.includes('MY_APP_URL')) {
+    return process.env.SITE_URL.replace(/\/+$/, '');
+  }
+  if (process.env.VITE_SITE_URL && !process.env.VITE_SITE_URL.includes('MY_APP_URL')) {
+    return process.env.VITE_SITE_URL.replace(/\/+$/, '');
+  }
+  if (process.env.APP_URL && !process.env.APP_URL.includes('MY_APP_URL')) {
+    return process.env.APP_URL.replace(/\/+$/, '');
+  }
+  return safeForwardedHost ? `${proto}://${safeForwardedHost}` : undefined;
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -431,6 +465,10 @@ async function resolveSession(req: Request): Promise<SessionPayload | null> {
       };
     }
     return localSession;
+  }
+
+  if (isRecoveryAccessToken(token)) {
+    return null;
   }
 
   const supabaseVerifier = createServerSupabaseAdmin() || createServerSupabaseAnon();
@@ -1343,19 +1381,7 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
       const supabaseAdmin = createServerSupabaseAdmin();
       const supabaseAnon = createServerSupabaseAnon();
 
-      const forwardedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
-        .split(',')[0]
-        .trim();
-      const proto = isHttpsRequest(req) ? 'https' : 'http';
-      const requestOrigin = forwardedHost
-        ? `${proto}://${forwardedHost}`
-        : process.env.VERCEL_PROJECT_PRODUCTION_URL
-          ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-          : process.env.VERCEL_URL
-            ? `https://${process.env.VERCEL_URL}`
-            : process.env.APP_URL && !process.env.APP_URL.includes('MY_APP_URL')
-              ? process.env.APP_URL.replace(/\/+$/, '')
-              : undefined;
+      const requestOrigin = resolvePublicRequestOrigin(req);
       const emailRedirectTo = requestOrigin ? `${requestOrigin}/login` : undefined;
 
       if (supabaseAdmin) {
@@ -1833,20 +1859,7 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
         return;
       }
 
-      const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
-        .split(',')[0]
-        .trim();
-      const safeForwardedHost = /^[A-Za-z0-9.-]+(:\d+)?$/.test(rawHost) ? rawHost : '';
-      const proto = isHttpsRequest(req) ? 'https' : 'http';
-      const requestOrigin = safeForwardedHost
-        ? `${proto}://${safeForwardedHost}`
-        : process.env.VERCEL_PROJECT_PRODUCTION_URL
-          ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-          : process.env.VERCEL_URL
-            ? `https://${process.env.VERCEL_URL}`
-            : process.env.APP_URL && !process.env.APP_URL.includes('MY_APP_URL')
-              ? process.env.APP_URL.replace(/\/+$/, '')
-              : undefined;
+      const requestOrigin = resolvePublicRequestOrigin(req);
       const redirectTo = requestOrigin ? `${requestOrigin}/reset-password` : undefined;
 
       const { error } = await supabaseImplicit.auth.resetPasswordForEmail(email, {

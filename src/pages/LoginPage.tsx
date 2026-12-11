@@ -31,7 +31,12 @@ export function LoginPage() {
   const { t } = useI18n();
   const { user, login, startPreviewSession, setSessionDirect, isLoading, isSessionRestoring } =
     useAuth();
-  const { isConfigured: isSupabaseBrowserConfigured, isPasswordRecovery } = useSupabase();
+  const {
+    isConfigured: isSupabaseBrowserConfigured,
+    isPasswordRecovery,
+    authUrlError,
+    authUrlErrorPath,
+  } = useSupabase();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -52,7 +57,9 @@ export function LoginPage() {
   const [claimingOwner, setClaimingOwner] = useState(false);
 
   useEffect(() => {
-    const urlError = extractUrlAuthError(location.search, location.hash);
+    const urlError =
+      extractUrlAuthError(location.search, location.hash) ||
+      (authUrlErrorPath === location.pathname ? authUrlError : null);
     if (urlError) {
       setAuthError(urlError);
       setCallbackNotice(null);
@@ -68,7 +75,7 @@ export function LoginPage() {
         'Your email confirmation was received. If you were not signed in automatically, please sign in below with your email and password.'
       );
     }
-  }, [isSessionRestoring, location.hash, location.search, t, user]);
+  }, [authUrlError, authUrlErrorPath, isSessionRestoring, location.hash, location.pathname, location.search, t, user]);
 
   useEffect(() => {
     fetch('/api/auth/owner-setup-status')

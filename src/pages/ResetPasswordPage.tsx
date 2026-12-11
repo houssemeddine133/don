@@ -27,6 +27,8 @@ export function ResetPasswordPage() {
     isInitializing: isSupabaseInitializing,
     isPasswordRecovery,
     authUrlError,
+    authUrlErrorPath,
+    clearAuthUrlError,
     verifyRecoveryTokenHash,
   } = useSupabase();
   const location = useLocation();
@@ -48,9 +50,17 @@ export function ResetPasswordPage() {
 
   const urlAuthError = extractUrlAuthError(location.search, location.hash);
   const { tokenHash, type } = extractRecoveryTokenParams(location.search, location.hash);
+  const scopedContextError = authUrlErrorPath === location.pathname ? authUrlError : null;
 
   useEffect(() => {
-    if (!tokenHash || type !== 'recovery' || verifiedTokenHash === tokenHash) {
+    if (
+      isSupabaseInitializing ||
+      isPasswordRecovery ||
+      scopedContextError ||
+      !tokenHash ||
+      type !== 'recovery' ||
+      verifiedTokenHash === tokenHash
+    ) {
       return;
     }
     let active = true;
@@ -73,7 +83,16 @@ export function ResetPasswordPage() {
     return () => {
       active = false;
     };
-  }, [t, tokenHash, type, verifiedTokenHash, verifyRecoveryTokenHash]);
+  }, [
+    isPasswordRecovery,
+    isSupabaseInitializing,
+    scopedContextError,
+    t,
+    tokenHash,
+    type,
+    verifiedTokenHash,
+    verifyRecoveryTokenHash,
+  ]);
 
   useEffect(() => {
     if (!succeeded) return;
@@ -83,7 +102,7 @@ export function ResetPasswordPage() {
     return () => clearTimeout(timer);
   }, [navigate, succeeded]);
 
-  const effectiveUrlError = urlAuthError || tokenVerifyError || authUrlError;
+  const effectiveUrlError = urlAuthError || tokenVerifyError || scopedContextError;
   const hasValidRecoverySession = Boolean(
     supabaseSession &&
       (isPasswordRecovery || isRecoveryAccessToken(supabaseSession.access_token))
@@ -170,10 +189,10 @@ export function ResetPasswordPage() {
                 </div>
               </div>
               <div className="flex flex-wrap gap-2 pt-1">
-                <Button asChild size="sm">
+                <Button asChild size="sm" onClick={clearAuthUrlError}>
                   <Link to="/forgot-password">{t('auth.requestNewResetLinkBtn')}</Link>
                 </Button>
-                <Button asChild variant="outline" size="sm">
+                <Button asChild variant="outline" size="sm" onClick={clearAuthUrlError}>
                   <Link to="/login">{t('auth.backToLogin')}</Link>
                 </Button>
               </div>

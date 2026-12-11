@@ -26,17 +26,18 @@ import { FeedbackPage } from './pages/FeedbackPage';
 import { AcceptAdminInvitePage } from './pages/AcceptAdminInvitePage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { AuthCallbackPage } from './pages/AuthCallbackPage';
 
 function PasswordRecoveryRedirector() {
-  const { isPasswordRecovery } = useSupabase();
+  const { isInitializing, isPasswordRecovery } = useSupabase();
   const location = useLocation();
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (isPasswordRecovery && location.pathname !== '/reset-password') {
-      navigate(`/reset-password${location.search}${location.hash}`, { replace: true });
+    if (!isInitializing && isPasswordRecovery && location.pathname !== '/reset-password') {
+      navigate('/reset-password', { replace: true });
     }
-  }, [isPasswordRecovery, location.hash, location.pathname, location.search, navigate]);
+  }, [isInitializing, isPasswordRecovery, location.pathname, navigate]);
 
   return null;
 }
@@ -71,7 +72,7 @@ export default function App() {
                     <Route path="/terms" element={<ContactFaqPage />} />
                     <Route path="/guidelines" element={<ContactFaqPage />} />
                     <Route path="/login" element={<LoginPage />} />
-                    <Route path="/auth/callback" element={<LoginPage />} />
+                    <Route path="/auth/callback" element={<AuthCallbackPage />} />
                     <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                     <Route path="/reset-password" element={<ResetPasswordPage />} />
                     <Route path="/register" element={<RegisterPage />} />

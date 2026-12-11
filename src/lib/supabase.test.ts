@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createSupabaseBrowserClient,
+  getConfiguredPublicSiteUrl,
   getPublicSupabaseEnv,
   isSupabaseConfigValid,
 } from './supabase.ts';
@@ -42,4 +43,16 @@ test('createSupabaseBrowserClient returns null when unconfigured and a client wh
   assert.ok(client);
   assert.equal(typeof client.auth.getSession, 'function');
   assert.equal(typeof client.from, 'function');
+});
+
+test('getConfiguredPublicSiteUrl normalizes VITE_SITE_URL and rejects placeholders', () => {
+  assert.equal(
+    getConfiguredPublicSiteUrl({ VITE_SITE_URL: ' "https://sadaqati.vercel.app/" ' }),
+    'https://sadaqati.vercel.app'
+  );
+  assert.equal(
+    getConfiguredPublicSiteUrl({ VITE_APP_URL: 'https://MY_APP_URL' }),
+    undefined
+  );
+  assert.equal(getConfiguredPublicSiteUrl({}), undefined);
 });
