@@ -31,7 +31,7 @@ export function LoginPage() {
   const { t } = useI18n();
   const { user, login, startPreviewSession, setSessionDirect, isLoading, isSessionRestoring } =
     useAuth();
-  const { isConfigured: isSupabaseBrowserConfigured } = useSupabase();
+  const { isConfigured: isSupabaseBrowserConfigured, isPasswordRecovery } = useSupabase();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -58,12 +58,17 @@ export function LoginPage() {
       setCallbackNotice(null);
       return;
     }
+    const query = new URLSearchParams(location.search);
+    if (query.get('passwordReset') === '1') {
+      setCallbackNotice(t('auth.passwordUpdatedSuccess'));
+      return;
+    }
     if (!isSessionRestoring && !user && hasAuthCallbackParams(location.search, location.hash)) {
       setCallbackNotice(
         'Your email confirmation was received. If you were not signed in automatically, please sign in below with your email and password.'
       );
     }
-  }, [isSessionRestoring, location.hash, location.search, user]);
+  }, [isSessionRestoring, location.hash, location.search, t, user]);
 
   useEffect(() => {
     fetch('/api/auth/owner-setup-status')
@@ -80,10 +85,14 @@ export function LoginPage() {
   }, []);
 
   useEffect(() => {
+    if (isPasswordRecovery) {
+      navigate('/reset-password', { replace: true });
+      return;
+    }
     if (!isSessionRestoring && user) {
       navigate(roleDashboardPath(user.role), { replace: true });
     }
-  }, [isSessionRestoring, user, navigate]);
+  }, [isPasswordRecovery, isSessionRestoring, user, navigate]);
 
   const busy = isLoading || submitting;
 
@@ -202,6 +211,15 @@ export function LoginPage() {
               {errors.password && (
                 <p className="text-xs text-[#991B1B] dark:text-red-400">{t(errors.password)}</p>
               )}
+              <div className="flex justify-end pt-0.5">
+                <Link
+                  to="/forgot-password"
+                  data-testid="forgot-password-link"
+                  className="text-xs font-medium text-[#065F46] hover:underline dark:text-emerald-400"
+                >
+                  {t('auth.forgotPasswordLink')}
+                </Link>
+              </div>
             </div>
 
             {callbackNotice && !authError && (

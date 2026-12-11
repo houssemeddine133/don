@@ -77,6 +77,7 @@ import {
   createServerSupabaseAdmin,
   createServerSupabaseAnon,
   createServerSupabaseForToken,
+  createServerSupabaseImplicitAnon,
   getServerSupabaseUrl,
   isServerSupabaseAnonConfigured,
   isServerSupabaseConfigured,
@@ -180,6 +181,31 @@ function isFeedbackRateLimited(ipKey: string): boolean {
   }
   existing.push(now);
   feedbackRateBuckets.set(ipKey, existing);
+  return false;
+}
+
+const PASSWORD_RESET_RATE_WINDOW_MS = 15 * 60 * 1000;
+const PASSWORD_RESET_RATE_MAX_REQUESTS = 8;
+const passwordResetRateBuckets = new Map<string, number[]>();
+
+function isPasswordResetRateLimited(ipKey: string): boolean {
+  const now = Date.now();
+  if (passwordResetRateBuckets.size > 1000) {
+    for (const [key, timestamps] of passwordResetRateBuckets.entries()) {
+      const fresh = timestamps.filter((t) => now - t < PASSWORD_RESET_RATE_WINDOW_MS);
+      if (fresh.length === 0) passwordResetRateBuckets.delete(key);
+      else passwordResetRateBuckets.set(key, fresh);
+    }
+  }
+  const existing = (passwordResetRateBuckets.get(ipKey) || []).filter(
+    (t) => now - t < PASSWORD_RESET_RATE_WINDOW_MS
+  );
+  if (existing.length >= PASSWORD_RESET_RATE_MAX_REQUESTS) {
+    passwordResetRateBuckets.set(ipKey, existing);
+    return true;
+  }
+  existing.push(now);
+  passwordResetRateBuckets.set(ipKey, existing);
   return false;
 }
 
@@ -1775,6 +1801,87 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
     } catch (err) {
       console.error('Unexpected login error:', err);
       res.status(500).json({ error: 'Unable to complete sign-in right now. Please try again.' });
+    }
+  });
+
+  // 6a. Forgot Password (dispatches real Supabase recovery email; never simulates recovery)
+  app.post('/api/auth/forgot-password', async (req, res) => {
+    try {
+      const clientIp =
+        String(req.headers['x-forwarded-for'] || req.ip || 'unknown')
+          .split(',')[0]
+          .trim() || 'unknown';
+      if (isPasswordResetRateLimited(clientIp)) {
+        res.status(429).json({
+          error: 'Too many password reset requests. Please wait a few minutes and try again.',
+        });
+        return;
+      }
+
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      if (!isValidEmail(email)) {
+        res.status(400).json({ error: 'Please enter a valid email address.' });
+        return;
+      }
+
+      const supabaseImplicit = createServerSupabaseImplicitAnon();
+      if (!supabaseImplicit) {
+        res.status(503).json({
+          error:
+            'Password recovery email service is not configured yet (Supabase credentials missing).',
+        });
+        return;
+      }
+
+      const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+        .split(',')[0]
+        .trim();
+      const safeForwardedHost = /^[A-Za-z0-9.-]+(:\d+)?$/.test(rawHost) ? rawHost : '';
+      const proto = isHttpsRequest(req) ? 'https' : 'http';
+      const requestOrigin = safeForwardedHost
+        ? `${proto}://${safeForwardedHost}`
+        : process.env.VERCEL_PROJECT_PRODUCTION_URL
+          ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+          : process.env.VERCEL_URL
+            ? `https://${process.env.VERCEL_URL}`
+            : process.env.APP_URL && !process.env.APP_URL.includes('MY_APP_URL')
+              ? process.env.APP_URL.replace(/\/+$/, '')
+              : undefined;
+      const redirectTo = requestOrigin ? `${requestOrigin}/reset-password` : undefined;
+
+      const { error } = await supabaseImplicit.auth.resetPasswordForEmail(email, {
+        redirectTo,
+      });
+
+      if (error) {
+        const msg = error.message || '';
+        const status = Number((error as { status?: number }).status || 400);
+        if (status === 429 || /rate limit|too many/i.test(msg)) {
+          res.status(429).json({
+            error: 'Too many password reset attempts. Please wait a minute and try again.',
+          });
+          return;
+        }
+        if (status >= 500 || /fetch|network|timeout|enotfound|econnrefused/i.test(msg)) {
+          res.status(503).json({
+            error: 'Unable to reach Supabase authentication service. Please try again later.',
+          });
+          return;
+        }
+        res.status(400).json({ error: msg || 'Unable to send password recovery email.' });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        message:
+          'If an account is registered with this email address, a password recovery link has been sent. Please check your inbox and spam folder.',
+      });
+    } catch (err) {
+      console.error('Forgot password error:', err);
+      res.status(503).json({
+        error: 'Unable to send password recovery email right now. Please try again later.',
+      });
     }
   });
 

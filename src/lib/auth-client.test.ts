@@ -2,8 +2,10 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   classifyNetworkFailure,
+  extractRecoveryTokenParams,
   extractUrlAuthError,
   hasAuthCallbackParams,
+  isRecoveryAccessToken,
   isSupabaseDuplicateSignupUser,
   mapHttpStatusError,
   mapSupabaseAuthError,
@@ -131,6 +133,28 @@ describe('Supabase callback URL & signup helpers', () => {
     assert.equal(isSupabaseDuplicateSignupUser({ identities: [] }), true);
     assert.equal(isSupabaseDuplicateSignupUser({ identities: [{ id: '1' }] }), false);
     assert.equal(isSupabaseDuplicateSignupUser(null), false);
+  });
+
+  it('extracts recovery token_hash parameters and detects recovery AMR JWT claims', () => {
+    const parsed = extractRecoveryTokenParams('?token_hash=tok123&type=recovery', '');
+    assert.equal(parsed.tokenHash, 'tok123');
+    assert.equal(parsed.type, 'recovery');
+
+    const encodeSeg = (obj: object) =>
+      Buffer.from(JSON.stringify(obj)).toString('base64url');
+    const recoveryJwt = `${encodeSeg({ alg: 'HS256' })}.${encodeSeg({
+      sub: 'u1',
+      amr: [{ method: 'recovery', timestamp: 1700000000 }],
+    })}.sig`;
+    const passwordJwt = `${encodeSeg({ alg: 'HS256' })}.${encodeSeg({
+      sub: 'u1',
+      amr: [{ method: 'password', timestamp: 1700000000 }],
+    })}.sig`;
+
+    assert.equal(isRecoveryAccessToken(recoveryJwt), true);
+    assert.equal(isRecoveryAccessToken(passwordJwt), false);
+    assert.equal(isRecoveryAccessToken('invalid-token'), false);
+    assert.equal(isRecoveryAccessToken(null), false);
   });
 });
 

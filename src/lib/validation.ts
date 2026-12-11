@@ -154,6 +154,67 @@ export function validateLoginForm(email: string, password: string): ValidationEr
   return errors;
 }
 
+export interface PasswordStrengthResult {
+  level: 'empty' | 'weak' | 'fair' | 'strong';
+  hasMinLength: boolean;
+  hasLetter: boolean;
+  hasNumber: boolean;
+  hasMixedOrSymbol: boolean;
+}
+
+export function getPasswordStrength(password: string): PasswordStrengthResult {
+  if (!password) {
+    return {
+      level: 'empty',
+      hasMinLength: false,
+      hasLetter: false,
+      hasNumber: false,
+      hasMixedOrSymbol: false,
+    };
+  }
+  const hasMinLength = password.length >= 8;
+  const hasLetter = /[A-Za-z]/.test(password);
+  const hasNumber = /\d/.test(password);
+  const hasMixedOrSymbol =
+    (/[a-z]/.test(password) && /[A-Z]/.test(password)) || /[^A-Za-z0-9]/.test(password);
+
+  if (hasMinLength && hasLetter && hasNumber && hasMixedOrSymbol && password.length >= 10) {
+    return { level: 'strong', hasMinLength, hasLetter, hasNumber, hasMixedOrSymbol };
+  }
+  if (hasMinLength && hasLetter && hasNumber) {
+    return { level: 'fair', hasMinLength, hasLetter, hasNumber, hasMixedOrSymbol };
+  }
+  return { level: 'weak', hasMinLength, hasLetter, hasNumber, hasMixedOrSymbol };
+}
+
+export function validateForgotPasswordForm(email: string): ValidationErrors {
+  const errors: ValidationErrors = {};
+  if (!isValidEmail(email)) {
+    errors.email = 'validation.emailInvalid';
+  }
+  return errors;
+}
+
+export function validatePasswordResetForm(
+  password: string,
+  confirmPassword: string
+): ValidationErrors {
+  const errors: ValidationErrors = {};
+  const strength = getPasswordStrength(password);
+
+  if (!strength.hasMinLength) {
+    errors.password = 'validation.passwordMin';
+  } else if (!strength.hasLetter || !strength.hasNumber) {
+    errors.password = 'validation.passwordStrength';
+  }
+
+  if (!confirmPassword || password !== confirmPassword) {
+    errors.confirmPassword = 'validation.passwordMismatch';
+  }
+
+  return errors;
+}
+
 export function validateRegistrationForm(input: {
   fullName: string;
   email: string;

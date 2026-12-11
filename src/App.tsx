@@ -1,7 +1,8 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { I18nProvider } from './i18n/I18nContext';
 import { ThemeProvider } from './contexts/ThemeContext';
-import { SupabaseProvider } from './contexts/SupabaseContext';
+import { SupabaseProvider, useSupabase } from './contexts/SupabaseContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { HadithBanner } from './components/layout/HadithBanner';
 import { SiteHeader } from './components/layout/SiteHeader';
@@ -23,6 +24,22 @@ import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { ContactFaqPage } from './pages/ContactFaqPage';
 import { FeedbackPage } from './pages/FeedbackPage';
 import { AcceptAdminInvitePage } from './pages/AcceptAdminInvitePage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
+
+function PasswordRecoveryRedirector() {
+  const { isPasswordRecovery } = useSupabase();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (isPasswordRecovery && location.pathname !== '/reset-password') {
+      navigate(`/reset-password${location.search}${location.hash}`, { replace: true });
+    }
+  }, [isPasswordRecovery, location.hash, location.pathname, location.search, navigate]);
+
+  return null;
+}
 
 export default function App() {
   return (
@@ -31,6 +48,7 @@ export default function App() {
         <SupabaseProvider>
           <AuthProvider>
             <BrowserRouter>
+              <PasswordRecoveryRedirector />
               <div className="flex min-h-screen flex-col bg-[#FAFAF9] text-[#18181B] dark:bg-stone-950 dark:text-stone-100">
                 <HadithBanner />
                 <SiteHeader />
@@ -54,6 +72,8 @@ export default function App() {
                     <Route path="/guidelines" element={<ContactFaqPage />} />
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/auth/callback" element={<LoginPage />} />
+                    <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                    <Route path="/reset-password" element={<ResetPasswordPage />} />
                     <Route path="/register" element={<RegisterPage />} />
                     <Route path="/accept-admin-invite" element={<AcceptAdminInvitePage />} />
                     <Route path="/dashboard/donor" element={<DonorDashboardPage />} />

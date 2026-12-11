@@ -19,6 +19,7 @@ import {
 import {
   classifyNetworkFailure,
   fetchWithTimeout,
+  isRecoveryAccessToken,
   isSupabaseDuplicateSignupUser,
   mapSupabaseAuthError,
   parseJsonSafely,
@@ -63,6 +64,12 @@ interface AuthContextValue {
   startPreviewSession: (
     role: UserRole
   ) => Promise<{ ok: boolean; error?: string; user?: UserProfile }>;
+  requestPasswordReset: (
+    email: string
+  ) => Promise<{ ok: boolean; message?: string; error?: string }>;
+  updatePasswordWithRecovery: (
+    newPassword: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   setSessionDirect: (nextToken: string, nextUser: UserProfile) => void;
   logout: () => Promise<void>;
 }
@@ -152,6 +159,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     isConfigured: isSupabaseConfigured,
     session: supabaseSession,
     isInitializing: isSupabaseInitializing,
+    isPasswordRecovery,
+    clearPasswordRecovery,
   } = useSupabase();
 
   const fetchSupabaseProfileAndRole = useCallback(
@@ -654,6 +663,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     setUser(null);
     setToken(null);
+    clearPasswordRecovery();
     await Promise.allSettled([
       fetchWithTimeout('/api/auth/logout', {
         method: 'POST',
@@ -661,7 +671,151 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }),
       supabaseClient ? supabaseClient.auth.signOut() : Promise.resolve(),
     ]);
-  }, [supabaseClient]);
+  }, [clearPasswordRecovery, supabaseClient]);
+
+  const requestPasswordReset = useCallback(
+    async (email: string): Promise<{ ok: boolean; message?: string; error?: string }> => {
+      if (inFlightRef.current) {
+        return { ok: false, error: 'A request is already in progress. Please wait.' };
+      }
+      inFlightRef.current = true;
+      setIsLoading(true);
+      const normalizedEmail = normalizeEmail(email);
+      const supabaseHost = isSupabaseConfigured ? getSupabaseProjectHost() : null;
+
+      try {
+        if (isSupabaseConfigured && supabaseClient) {
+          const redirectTo = resolveEmailRedirectUrl(
+            typeof window !== 'undefined' ? window.location.origin : undefined,
+            '/reset-password'
+          );
+
+          const { error } = await supabaseClient.auth.resetPasswordForEmail(normalizedEmail, {
+            redirectTo,
+          });
+
+          if (error) {
+            return { ok: false, error: mapSupabaseAuthError(error, supabaseHost) };
+          }
+
+          return {
+            ok: true,
+            message:
+              'If an account is registered with this email address, a password recovery link has been sent. Please check your inbox and spam folder.',
+          };
+        }
+
+        const res = await fetchWithTimeout('/api/auth/forgot-password', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          body: JSON.stringify({ email: normalizedEmail }),
+        });
+
+        const { data, nonJsonError } = await parseJsonSafely<{
+          ok?: boolean;
+          message?: string;
+          error?: string;
+        }>(res);
+
+        if (res.ok && data?.ok) {
+          return {
+            ok: true,
+            message:
+              data.message ||
+              'If an account is registered with this email address, a password recovery link has been sent. Please check your inbox and spam folder.',
+          };
+        }
+
+        return {
+          ok: false,
+          error:
+            data?.error ||
+            nonJsonError ||
+            'Unable to send password recovery email right now.',
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          error: classifyNetworkFailure(err, isBrowserOffline(), supabaseHost),
+        };
+      } finally {
+        inFlightRef.current = false;
+        setIsLoading(false);
+      }
+    },
+    [isSupabaseConfigured, supabaseClient]
+  );
+
+  const updatePasswordWithRecovery = useCallback(
+    async (newPassword: string): Promise<{ ok: boolean; error?: string }> => {
+      if (inFlightRef.current) {
+        return { ok: false, error: 'A password update is already in progress. Please wait.' };
+      }
+      if (!isSupabaseConfigured || !supabaseClient) {
+        return {
+          ok: false,
+          error: 'Password reset requires Supabase Authentication to be configured.',
+        };
+      }
+
+      inFlightRef.current = true;
+      setIsLoading(true);
+      const supabaseHost = getSupabaseProjectHost();
+
+      try {
+        const { data: sessionData, error: sessionErr } = await supabaseClient.auth.getSession();
+        const activeSession = sessionData.session;
+        const hasValidRecoverySession = Boolean(
+          activeSession && (isPasswordRecovery || isRecoveryAccessToken(activeSession.access_token))
+        );
+
+        if (sessionErr || !hasValidRecoverySession) {
+          return {
+            ok: false,
+            error:
+              'Your recovery session is missing or has expired. Please request a new password reset link.',
+          };
+        }
+
+        const { error: updateErr } = await supabaseClient.auth.updateUser({
+          password: newPassword,
+        });
+
+        if (updateErr) {
+          return {
+            ok: false,
+            error: mapSupabaseAuthError(updateErr, supabaseHost),
+          };
+        }
+
+        // End the temporary recovery session so the user signs in cleanly with their new password
+        setUser(null);
+        setToken(null);
+        clearPasswordRecovery();
+        await Promise.allSettled([
+          fetchWithTimeout('/api/auth/logout', {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+          }),
+          supabaseClient.auth.signOut(),
+        ]);
+
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error: classifyNetworkFailure(err, isBrowserOffline(), supabaseHost),
+        };
+      } finally {
+        inFlightRef.current = false;
+        setIsLoading(false);
+      }
+    },
+    [clearPasswordRecovery, isPasswordRecovery, isSupabaseConfigured, supabaseClient]
+  );
 
   return (
     <AuthContext.Provider
@@ -674,6 +828,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         register,
         updateProfile,
         startPreviewSession,
+        requestPasswordReset,
+        updatePasswordWithRecovery,
         setSessionDirect,
         logout,
       }}

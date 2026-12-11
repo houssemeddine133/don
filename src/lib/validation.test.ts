@@ -4,6 +4,7 @@ import {
   escapeCsvCell,
   filterFeedbackItems,
   generateAnonymizedCaseCode,
+  getPasswordStrength,
   isValidCcpOrRib,
   maskAccountNumber,
   runPreliminaryCampaignChecks,
@@ -11,7 +12,9 @@ import {
   validateBeneficiaryTransferInput,
   validateCampaignInput,
   validateFeedbackInput,
+  validateForgotPasswordForm,
   validateLoginForm,
+  validatePasswordResetForm,
   validateRegistrationForm,
 } from './validation';
 import type { FeedbackRecord } from '../types/database';
@@ -198,5 +201,31 @@ describe('validation helpers', () => {
     assert.equal(filterFeedbackItems(sample, { category: 'technical_issue' }).length, 1);
     assert.equal(filterFeedbackItems(sample, { rating: 5, status: 'reviewed' }).length, 0);
     assert.equal(filterFeedbackItems(sample, { status: 'all', category: 'all', rating: 'all' }).length, 2);
+  });
+
+  it('validateForgotPasswordForm rejects invalid email and accepts valid email', () => {
+    const bad = validateForgotPasswordForm('bad-email');
+    assert.equal(bad.email, 'validation.emailInvalid');
+    const ok = validateForgotPasswordForm('donor@sadaqati.dz');
+    assert.equal(Object.keys(ok).length, 0);
+  });
+
+  it('validatePasswordResetForm and getPasswordStrength enforce strong matching passwords', () => {
+    assert.equal(getPasswordStrength('').level, 'empty');
+    assert.equal(getPasswordStrength('12345678').level, 'weak');
+    assert.equal(getPasswordStrength('solidarity1').level, 'fair');
+    assert.equal(getPasswordStrength('Sadaqati!2026').level, 'strong');
+
+    const tooShort = validatePasswordResetForm('Ab1!', 'Ab1!');
+    assert.equal(tooShort.password, 'validation.passwordMin');
+
+    const weakOnlyDigits = validatePasswordResetForm('12345678', '12345678');
+    assert.equal(weakOnlyDigits.password, 'validation.passwordStrength');
+
+    const mismatch = validatePasswordResetForm('StrongPass1', 'StrongPass2');
+    assert.equal(mismatch.confirmPassword, 'validation.passwordMismatch');
+
+    const valid = validatePasswordResetForm('Sadaqati!2026', 'Sadaqati!2026');
+    assert.equal(Object.keys(valid).length, 0);
   });
 });

@@ -72,6 +72,23 @@ export function createServerSupabaseAnon(): SupabaseClient | null {
   });
 }
 
+export function createServerSupabaseImplicitAnon(): SupabaseClient | null {
+  if (!isServerSupabaseAnonConfigured()) {
+    return null;
+  }
+
+  const url = getServerSupabaseUrl() as string;
+  const anonKey = getServerSupabaseAnonKey() as string;
+
+  return createClient(url, anonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      flowType: 'implicit',
+    },
+  });
+}
+
 export function createServerSupabaseForToken(accessToken: string): SupabaseClient | null {
   if (!isServerSupabaseAnonConfigured() || !accessToken.trim()) {
     return null;

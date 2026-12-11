@@ -201,3 +201,55 @@ export function isSupabaseDuplicateSignupUser(
   return Boolean(user && Array.isArray(user.identities) && user.identities.length === 0);
 }
 
+export function extractRecoveryTokenParams(
+  search?: string | null,
+  hash?: string | null
+): { tokenHash?: string; type?: string } {
+  const queryParams = parseParamsFragment(search);
+  const hashParams = parseParamsFragment(hash);
+  const tokenHash = queryParams.get('token_hash') || hashParams.get('token_hash') || undefined;
+  const type = queryParams.get('type') || hashParams.get('type') || undefined;
+  return { tokenHash, type };
+}
+
+function decodeBase64UrlUtf8(segment: string): string | null {
+  try {
+    const base64 = segment.replace(/-/g, '+').replace(/_/g, '/');
+    const padLength = (4 - (base64.length % 4)) % 4;
+    const padded = base64 + '='.repeat(padLength);
+    if (typeof atob === 'function') {
+      const binary = atob(padded);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return new TextDecoder().decode(bytes);
+    }
+    if (typeof Buffer !== 'undefined') {
+      return Buffer.from(padded, 'base64').toString('utf8');
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function isRecoveryAccessToken(accessToken?: string | null): boolean {
+  if (!accessToken || typeof accessToken !== 'string') return false;
+  const parts = accessToken.split('.');
+  if (parts.length !== 3 || !parts[1]) return false;
+
+  const decoded = decodeBase64UrlUtf8(parts[1]);
+  if (!decoded) return false;
+
+  try {
+    const payload = JSON.parse(decoded) as { amr?: Array<{ method?: string } | string> };
+    if (!Array.isArray(payload.amr)) return false;
+    return payload.amr.some((entry) =>
+      typeof entry === 'string' ? entry === 'recovery' : entry?.method === 'recovery'
+    );
+  } catch {
+    return false;
+  }
+}
+
