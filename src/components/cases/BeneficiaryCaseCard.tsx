@@ -27,7 +27,7 @@ export function BeneficiaryCaseCard({ item }: BeneficiaryCaseCardProps) {
 
   return (
     <Card
-      className={`flex flex-col overflow-hidden transition-shadow hover:shadow-md ${
+      className={`group flex flex-col overflow-hidden rounded-2xl border-[#E4E4E7] bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg dark:border-stone-800 dark:bg-stone-900 ${
         isEmergency ? 'border-[#991B1B]/45 dark:border-red-700/60' : ''
       }`}
     >
@@ -41,29 +41,34 @@ export function BeneficiaryCaseCard({ item }: BeneficiaryCaseCardProps) {
         </div>
       )}
 
-      <Link
-        to={`/campaigns/${item.id}`}
-        className="relative block aspect-[4/3] w-full overflow-hidden bg-[#F4F4F5] dark:bg-stone-800"
-      >
-        {!imgError ? (
-          <img
-            src={item.imageUrl}
-            alt={item.title[locale]}
-            referrerPolicy="no-referrer"
-            onError={() => setImgError(true)}
-            className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.02]"
-          />
-        ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center bg-[#ECFDF5] p-6 text-center dark:from-stone-800 dark:to-stone-900">
-            <ShieldCheck className="h-8 w-8 text-[#065F46] dark:text-emerald-400" />
-            <span className="mt-2 font-mono text-xs text-[#52525B] dark:text-stone-400">
-              {item.publicCode}
-            </span>
-          </div>
-        )}
-      </Link>
+      <div className="p-3 pb-0">
+        <Link
+          to={`/campaigns/${item.id}`}
+          className="relative block aspect-[4/3] w-full overflow-hidden rounded-xl bg-[#F4F4F5] dark:bg-stone-800"
+        >
+          {!imgError ? (
+            <img
+              src={item.imageUrl}
+              alt={item.title[locale]}
+              referrerPolicy="no-referrer"
+              onError={() => setImgError(true)}
+              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            />
+          ) : (
+            <div className="flex h-full w-full flex-col items-center justify-center bg-[#ECFDF5] p-6 text-center dark:bg-stone-800">
+              <ShieldCheck className="h-8 w-8 text-[#065F46] dark:text-emerald-400" />
+              <span className="mt-2 font-mono text-xs text-[#52525B] dark:text-stone-400">
+                {item.publicCode}
+              </span>
+            </div>
+          )}
+        </Link>
+        <p className="mt-2 px-1 text-[11px] leading-snug text-[#52525B] dark:text-stone-400">
+          {t('featured.illustrativeImageNote')}
+        </p>
+      </div>
 
-      <CardHeader className="pb-3">
+      <CardHeader className="pb-3 pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#52525B] dark:text-stone-400">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-mono font-semibold text-[#065F46] dark:text-emerald-400">
@@ -148,10 +153,10 @@ export function BeneficiaryCaseCard({ item }: BeneficiaryCaseCardProps) {
       </CardContent>
 
       <CardFooter className="flex items-center gap-2 pt-2">
-        <Button asChild className="flex-1">
+        <Button asChild className="flex-1 whitespace-nowrap">
           <Link to={`/donate/${item.id}`}>{t('featured.viewCase')}</Link>
         </Button>
-        <Button asChild variant="outline" size="default" className="px-3">
+        <Button asChild variant="outline" size="default" className="whitespace-nowrap px-3">
           <Link to={`/campaigns/${item.id}`}>{t('featured.viewDetails')}</Link>
         </Button>
         <ShareButtons campaignId={item.id} title={item.title[locale]} compact />

@@ -19,6 +19,7 @@ import {
   mapSupabaseAuthError,
   parseJsonSafely,
   resolvePasswordResetRedirectUrl,
+  shouldFallbackToDirectSupabase,
 } from '../lib/auth-client';
 
 interface RegisterResult {
@@ -65,6 +66,10 @@ interface AuthContextValue {
   updatePasswordWithRecovery: (
     newPassword: string
   ) => Promise<{ ok: boolean; error?: string }>;
+  changePassword: (
+    currentPassword: string,
+    newPassword: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   setSessionDirect: (nextToken: string, nextUser: UserProfile) => void;
   logout: () => Promise<void>;
 }
@@ -73,10 +78,6 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 function isBrowserOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
-}
-
-function isApiFallbackStatus(status: number): boolean {
-  return status === 404 || status === 405 || status >= 502;
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -425,8 +426,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return { ok: true, user: data.user };
         }
 
-        // Fall back to direct browser Supabase Auth if backend proxy is unavailable
-        if (isApiFallbackStatus(res.status)) {
+        // Fall back to direct browser Supabase Auth if backend proxy is unavailable or returned non-JSON HTML
+        if (
+          shouldFallbackToDirectSupabase(res, { data, nonJsonError }) ||
+          (res.ok && !data?.user)
+        ) {
           const direct = await tryDirectSupabaseLogin(email, password);
           if (direct) return direct;
         }
@@ -515,7 +519,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return { ok: true, user: data.user };
         }
 
-        if (isApiFallbackStatus(res.status)) {
+        if (
+          shouldFallbackToDirectSupabase(res, { data, nonJsonError }) ||
+          (res.ok && !data?.user && !data?.requiresEmailConfirmation)
+        ) {
           const direct = await tryDirectSupabaseSignup(input);
           if (direct) return direct;
         }
@@ -538,6 +545,72 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [isSupabaseConfigured, supabaseClient, tryDirectSupabaseSignup]
+  );
+
+  const tryDirectSupabaseProfileUpdate = useCallback(
+    async (input: {
+      fullName: string;
+      wilaya: string;
+      country: string;
+      phone: string;
+      bio: string;
+      preferredLocale: Locale;
+    }): Promise<{ ok: boolean; error?: string; user?: UserProfile } | null> => {
+      if (!isSupabaseConfigured || !supabaseClient || !user) {
+        return null;
+      }
+
+      const supabaseHost = getSupabaseProjectHost();
+      try {
+        const cleanName = input.fullName.trim();
+        if (cleanName.length < 2) {
+          return { ok: false, error: 'Full name must be at least 2 characters.' };
+        }
+
+        const { error: dbErr } = await supabaseClient
+          .from('profiles')
+          .update({
+            full_name: cleanName,
+            wilaya: input.wilaya.trim() || null,
+            country: input.country.trim() || 'Algeria',
+            preferred_locale: input.preferredLocale,
+          })
+          .eq('id', user.id);
+
+        if (dbErr) {
+          return { ok: false, error: dbErr.message || 'Unable to update profile' };
+        }
+
+        await supabaseClient.auth
+          .updateUser({
+            data: {
+              full_name: cleanName,
+              wilaya: input.wilaya.trim() || null,
+              country: input.country.trim() || 'Algeria',
+              preferred_locale: input.preferredLocale,
+            },
+          })
+          .catch(() => {});
+
+        const updated: UserProfile = {
+          ...user,
+          fullName: cleanName,
+          wilaya: input.wilaya.trim() || null,
+          country: input.country.trim() || 'Algeria',
+          phone: input.phone.trim() || null,
+          bio: input.bio.trim() || null,
+          preferredLocale: input.preferredLocale,
+        };
+        setUser(updated);
+        return { ok: true, user: updated };
+      } catch (err) {
+        return {
+          ok: false,
+          error: classifyNetworkFailure(err, isBrowserOffline(), supabaseHost),
+        };
+      }
+    },
+    [isSupabaseConfigured, supabaseClient, user]
   );
 
   const updateProfile = useCallback(
@@ -567,12 +640,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const { data, nonJsonError } = await parseJsonSafely<{ user?: UserProfile; error?: string }>(
           res
         );
-        if (!res.ok || !data?.user) {
-          return { ok: false, error: data?.error || nonJsonError || 'Unable to update profile' };
+        if (res.ok && data?.user) {
+          setUser(data.user);
+          return { ok: true, user: data.user };
         }
-        setUser(data.user);
-        return { ok: true, user: data.user };
+        if (
+          shouldFallbackToDirectSupabase(res, { data, nonJsonError }) ||
+          (res.ok && !data?.user)
+        ) {
+          const direct = await tryDirectSupabaseProfileUpdate(input);
+          if (direct) return direct;
+        }
+        return { ok: false, error: data?.error || nonJsonError || 'Unable to update profile' };
       } catch (err) {
+        const direct = await tryDirectSupabaseProfileUpdate(input);
+        if (direct) return direct;
+
         return {
           ok: false,
           error: classifyNetworkFailure(err, isBrowserOffline()),
@@ -581,7 +664,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsLoading(false);
       }
     },
-    [token, user]
+    [token, tryDirectSupabaseProfileUpdate, user]
   );
 
   const startPreviewSession = useCallback(async (role: UserRole) => {
@@ -784,6 +867,88 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [clearPasswordRecovery, isPasswordRecovery, isSupabaseConfigured, supabaseClient]
   );
 
+  const changePassword = useCallback(
+    async (
+      currentPassword: string,
+      newPassword: string
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (!user && !token) {
+        return { ok: false, error: 'Authentication required.' };
+      }
+      if (!currentPassword) {
+        return { ok: false, error: 'Current password is required.' };
+      }
+      if (newPassword.length < 8) {
+        return { ok: false, error: 'New password must be at least 8 characters.' };
+      }
+      if (inFlightRef.current) {
+        return { ok: false, error: 'A password update is already in progress. Please wait.' };
+      }
+
+      inFlightRef.current = true;
+      setIsLoading(true);
+      const supabaseHost = isSupabaseConfigured ? getSupabaseProjectHost() : null;
+
+      try {
+        if (isSupabaseConfigured && supabaseClient && user?.email) {
+          const { data: verifyData, error: verifyErr } =
+            await supabaseClient.auth.signInWithPassword({
+              email: normalizeEmail(user.email),
+              password: currentPassword,
+            });
+          if (verifyErr || !verifyData.session) {
+            return {
+              ok: false,
+              error: verifyErr
+                ? mapSupabaseAuthError(verifyErr, supabaseHost)
+                : 'Current password is incorrect.',
+            };
+          }
+
+          const { error: updateErr } = await supabaseClient.auth.updateUser({
+            password: newPassword,
+          });
+          if (updateErr) {
+            return { ok: false, error: mapSupabaseAuthError(updateErr, supabaseHost) };
+          }
+          setToken(verifyData.session.access_token);
+          return { ok: true };
+        }
+
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        };
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
+        }
+
+        const res = await fetchWithTimeout('/api/auth/change-password', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ currentPassword, newPassword }),
+        });
+        const { data, nonJsonError } = await parseJsonSafely<{ ok?: boolean; error?: string }>(res);
+        if (!res.ok || nonJsonError || !data?.ok) {
+          return {
+            ok: false,
+            error: data?.error || nonJsonError || 'Unable to change password right now.',
+          };
+        }
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error: classifyNetworkFailure(err, isBrowserOffline(), supabaseHost),
+        };
+      } finally {
+        inFlightRef.current = false;
+        setIsLoading(false);
+      }
+    },
+    [isSupabaseConfigured, supabaseClient, token, user]
+  );
+
   return (
     <AuthContext.Provider
       value={{
@@ -797,6 +962,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         startPreviewSession,
         requestPasswordReset,
         updatePasswordWithRecovery,
+        changePassword,
         setSessionDirect,
         logout,
       }}

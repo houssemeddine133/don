@@ -13,6 +13,7 @@ import {
   parseSupabaseCallbackParams,
   resolveEmailRedirectUrl,
   resolvePasswordResetRedirectUrl,
+  shouldFallbackToDirectSupabase,
   stripAuthCallbackParamsFromUrl,
 } from './auth-client';
 
@@ -42,6 +43,28 @@ describe('parseJsonSafely', () => {
     const result = await parseJsonSafely(res);
     assert.equal(result.data, null);
     assert.ok(result.nonJsonError?.includes('HTTP 404'));
+  });
+
+  it('detects 200 HTML SPA fallback responses and triggers direct Supabase fallback', async () => {
+    const htmlRes = new Response('<!doctype html><html><body>SPA</body></html>', {
+      status: 200,
+      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    });
+    const parsedHtml = await parseJsonSafely(htmlRes);
+    assert.equal(parsedHtml.data, null);
+    assert.ok(parsedHtml.nonJsonError?.toLowerCase().includes('web page'));
+    assert.equal(shouldFallbackToDirectSupabase(htmlRes, parsedHtml), true);
+
+    const err500 = new Response('Internal error', { status: 500 });
+    const parsed500 = await parseJsonSafely(err500);
+    assert.equal(shouldFallbackToDirectSupabase(err500, parsed500), true);
+
+    const auth401 = new Response(JSON.stringify({ error: 'Invalid email or password.' }), {
+      status: 401,
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const parsed401 = await parseJsonSafely(auth401);
+    assert.equal(shouldFallbackToDirectSupabase(auth401, parsed401), false);
   });
 });
 

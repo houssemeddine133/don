@@ -591,16 +591,19 @@ export function DonatePage() {
                 alt={campaign.title[locale]}
                 referrerPolicy="no-referrer"
                 onError={() => setImgError(true)}
-                className="aspect-[16/10] w-full object-cover"
+                className="aspect-[4/3] w-full object-cover"
               />
             ) : (
-              <div className="flex aspect-[16/10] w-full flex-col items-center justify-center bg-[#ECFDF5] p-6 text-center dark:bg-stone-800">
+              <div className="flex aspect-[4/3] w-full flex-col items-center justify-center bg-[#ECFDF5] p-6 text-center dark:bg-stone-800">
                 <ShieldCheck className="h-9 w-9 text-[#065F46] dark:text-emerald-400" />
                 <span className="mt-2 font-mono text-xs text-[#52525B] dark:text-stone-400">
                   {campaign.publicCode}
                 </span>
               </div>
             )}
+            <p className="border-b border-[#E4E4E7] bg-[#FAFAF9] px-4 py-2 text-[11px] leading-snug text-[#52525B] dark:border-stone-800 dark:bg-stone-900/70 dark:text-stone-400">
+              {t('featured.illustrativeImageNote')}
+            </p>
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between text-xs text-[#52525B] dark:text-stone-400">
                 <span className="font-mono font-semibold text-[#065F46] dark:text-emerald-400">

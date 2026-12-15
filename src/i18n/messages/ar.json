@@ -45,7 +45,9 @@
     "verifiedBadge": "حملة موثقة",
     "urgentBadge": "عاجلة",
     "emergencyBadge": "حالة طوارئ",
-    "share": "مشاركة"
+    "share": "مشاركة",
+    "illustrativeImageNote": "صورة توضيحية لمحاكاة المنصة (ليست صورة لمستفيد حقيقي).",
+    "illustrativeSectionNote": "تنويه بصري: الصور المعروضة في بطاقات الحملات هي صور توضيحية لمحاكاة المنصة ولا تعود لحالات مستفيدين حقيقيين."
   },
   "home": {
     "urgentEyebrow": "أولوية إنسانية قصوى",
@@ -387,7 +389,17 @@
     "invalidRecoveryLinkBody": "رابط إعادة تعيين كلمة المرور مفقود أو غير صالح أو منتهي الصلاحية أو تم استخدامه مسبقاً. يرجى طلب رابط جديد.",
     "requestNewResetLinkBtn": "طلب رابط إعادة تعيين جديد",
     "verifyingRecoverySession": "جارٍ التحقق من رابط الاستعادة...",
-    "recoveringAccountFor": "الحساب المُتحقّق منه:"
+    "recoveringAccountFor": "الحساب المُتحقّق منه:",
+    "changePasswordEyebrow": "أمان حساب المدير",
+    "changePasswordTitle": "تغيير كلمة المرور",
+    "changePasswordSubtitle": "حدّث كلمة مرورك بأمان مع الحفاظ الكامل على صلاحيات الإدارة والوصول إلى لوحة التحكم والبيانات.",
+    "currentPassword": "كلمة المرور الحالية",
+    "currentPasswordRequired": "أدخل كلمة المرور الحالية.",
+    "passwordMustDiffer": "يجب أن تختلف كلمة المرور الجديدة عن الحالية.",
+    "changePasswordSubmitBtn": "تحديث كلمة المرور",
+    "passwordChangeSuccess": "تم تحديث كلمة مرور المدير بأمان.",
+    "passwordChangeFailed": "تعذر تحديث كلمة المرور حالياً.",
+    "changePasswordPreviewNotice": "وضع المعاينة يستخدم حسابات تجريبية مؤقتة. سجّل الدخول بحساب المدير الحقيقي لتغيير كلمة مروره أو استخدم «نسيت كلمة المرور؟»."
   },
   "organizer": {
     "title": "لوحة منظم الحملات الخيرية",
@@ -450,6 +462,7 @@
     "tabReports": "البلاغات",
     "tabFeedback": "آراء الزوار",
     "tabAudit": "سجل التدقيق",
+    "tabSecurity": "أمان الحساب",
     "kpiTotalDonations": "إجمالي التبرعات",
     "kpiTotalBeneficiaries": "إجمالي المستفيدين",
     "kpiPendingRequests": "طلبات قيد المراجعة",

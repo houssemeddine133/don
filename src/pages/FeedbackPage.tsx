@@ -8,7 +8,11 @@ import { Select } from '../components/ui/select';
 import { Textarea } from '../components/ui/textarea';
 import { useI18n } from '../i18n/I18nContext';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { fetchWithTimeout, parseJsonSafely } from '../lib/auth-client';
+import {
+  fetchWithTimeout,
+  parseJsonSafely,
+  shouldFallbackToDirectSupabase,
+} from '../lib/auth-client';
 import {
   ALLOWED_FEEDBACK_CATEGORIES,
   FEEDBACK_MESSAGE_MAX_LENGTH,
@@ -105,18 +109,19 @@ export function FeedbackPage() {
       }>(res);
       const data = parsed.data;
 
-      if (!res.ok) {
-        if (res.status === 404 || res.status === 405 || res.status >= 502) {
-          const fallbackSummary = await submitDirectSupabaseFeedback();
-          if (fallbackSummary) {
-            setSubmitted(fallbackSummary);
-            setName('');
-            setMessage('');
-            setRating(5);
-            setCategory('suggestion');
-            return;
-          }
+      if (shouldFallbackToDirectSupabase(res, parsed)) {
+        const fallbackSummary = await submitDirectSupabaseFeedback();
+        if (fallbackSummary) {
+          setSubmitted(fallbackSummary);
+          setName('');
+          setMessage('');
+          setRating(5);
+          setCategory('suggestion');
+          return;
         }
+      }
+
+      if (!res.ok || parsed.nonJsonError || !data?.feedback) {
         if (data?.errors && typeof data.errors === 'object') {
           setErrors(data.errors);
         }

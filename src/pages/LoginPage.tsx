@@ -9,7 +9,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { isStaffRole } from '../lib/admin-rbac';
-import { extractUrlAuthError, hasAuthCallbackParams } from '../lib/auth-client';
+import { extractUrlAuthError, hasAuthCallbackParams, parseJsonSafely } from '../lib/auth-client';
 import { validateLoginForm, type ValidationErrors } from '../lib/validation';
 import type { UserRole } from '../types/database';
 
@@ -79,9 +79,10 @@ export function LoginPage() {
 
   useEffect(() => {
     fetch('/api/auth/owner-setup-status')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: OwnerSetupStatus | null) => {
-        if (data) {
+      .then((res) => (res.ok ? parseJsonSafely<OwnerSetupStatus>(res) : null))
+      .then((parsed) => {
+        const data = parsed?.data;
+        if (data && typeof data.supabaseConfigured === 'boolean') {
           setOwnerStatus(data);
           if (data.ownerEmailHint) {
             setOwnerEmail(data.ownerEmailHint);
@@ -159,12 +160,17 @@ export function LoginPage() {
           setupPasscode: ownerPasscode || undefined,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setOwnerError(data.error || t('ownerSetup.claimFailed'));
+      const parsed = await parseJsonSafely<{
+        token?: string;
+        user?: NonNullable<typeof user>;
+        error?: string;
+      }>(res);
+      const data = parsed.data;
+      if (!res.ok || parsed.nonJsonError) {
+        setOwnerError(data?.error || parsed.nonJsonError || t('ownerSetup.claimFailed'));
         return;
       }
-      if (data.token && data.user) {
+      if (data?.token && data?.user) {
         setSessionDirect(data.token, data.user);
         navigate('/dashboard/admin');
       }

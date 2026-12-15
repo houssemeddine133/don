@@ -534,8 +534,10 @@ function seedInitialData(db: DatabaseSync): void {
   } else {
     // Ensure new housing seed case exists & base_donors_count is backfilled if 0 on seed records
     for (const item of INITIAL_VERIFIED_CASES) {
-      const existing = db.prepare('SELECT id, base_donors_count FROM campaigns WHERE id = ?').get(item.id) as
-        | { id: string; base_donors_count: number }
+      const existing = db
+        .prepare('SELECT id, base_donors_count, image_url, is_featured FROM campaigns WHERE id = ?')
+        .get(item.id) as
+        | { id: string; base_donors_count: number; image_url: string; is_featured: number }
         | undefined;
       if (!existing) {
         insertCampaign.run(
@@ -567,11 +569,25 @@ function seedInitialData(db: DatabaseSync): void {
           item.verifiedAt,
           `${item.verifiedAt}T09:00:00.000Z`
         );
-      } else if (Number(existing.base_donors_count) === 0 && item.donorsCount > 0) {
-        db.prepare('UPDATE campaigns SET base_donors_count = ? WHERE id = ?').run(
-          item.donorsCount,
-          item.id
-        );
+      } else {
+        if (Number(existing.base_donors_count) === 0 && item.donorsCount > 0) {
+          db.prepare('UPDATE campaigns SET base_donors_count = ? WHERE id = ?').run(
+            item.donorsCount,
+            item.id
+          );
+        }
+        const usesBuiltInAsset =
+          !existing.image_url || existing.image_url.startsWith('/src/assets/images/');
+        if (
+          (usesBuiltInAsset && existing.image_url !== item.imageUrl) ||
+          Boolean(existing.is_featured) !== Boolean(item.isFeatured)
+        ) {
+          db.prepare('UPDATE campaigns SET image_url = ?, is_featured = ? WHERE id = ?').run(
+            usesBuiltInAsset ? item.imageUrl : existing.image_url,
+            item.isFeatured ? 1 : 0,
+            item.id
+          );
+        }
       }
     }
   }
@@ -941,6 +957,26 @@ export function findUserById(userId: string): UserProfile | null {
     | Record<string, unknown>
     | undefined;
   return row ? mapUserRow(row, db) : null;
+}
+
+export function findStoredUserById(userId: string): StoredUserRecord | null {
+  const db = getDb();
+  const row = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as
+    | Record<string, unknown>
+    | undefined;
+  if (!row) return null;
+  return {
+    profile: mapUserRow(row, db),
+    passwordHash: String(row.password_hash),
+  };
+}
+
+export function updateUserPasswordHash(userId: string, passwordHash: string): boolean {
+  const db = getDb();
+  const result = db
+    .prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+    .run(passwordHash, userId);
+  return Number(result.changes) > 0;
 }
 
 export function createUser(input: {

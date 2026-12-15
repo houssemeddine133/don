@@ -45,7 +45,9 @@
     "verifiedBadge": "Verified Campaign",
     "urgentBadge": "Urgent",
     "emergencyBadge": "Emergency",
-    "share": "Share"
+    "share": "Share",
+    "illustrativeImageNote": "Illustrative visual for platform presentation (not a photograph of a real beneficiary).",
+    "illustrativeSectionNote": "Visual notice: Campaign cover images are illustrative visuals created for platform simulation and do not depict real unverified beneficiaries."
   },
   "home": {
     "urgentEyebrow": "Immediate Priority",
@@ -387,7 +389,17 @@
     "invalidRecoveryLinkBody": "This password reset link is missing, invalid, expired, or has already been used. Please request a new reset link.",
     "requestNewResetLinkBtn": "Request New Reset Link",
     "verifyingRecoverySession": "Verifying your recovery link...",
-    "recoveringAccountFor": "Verified account:"
+    "recoveringAccountFor": "Verified account:",
+    "changePasswordEyebrow": "Administrator Account Security",
+    "changePasswordTitle": "Change Account Password",
+    "changePasswordSubtitle": "Update your password safely without affecting your administrator privileges, dashboard access, or platform records.",
+    "currentPassword": "Current Password",
+    "currentPasswordRequired": "Enter your current password.",
+    "passwordMustDiffer": "New password must be different from your current password.",
+    "changePasswordSubmitBtn": "Update Password",
+    "passwordChangeSuccess": "Your administrator password has been updated securely.",
+    "passwordChangeFailed": "Unable to update your password right now.",
+    "changePasswordPreviewNotice": "Preview mode uses temporary demo accounts. Sign in with your registered administrator email to change its real password, or use Forgot Password if needed."
   },
   "organizer": {
     "title": "Campaign Organizer Dashboard",
@@ -450,6 +462,7 @@
     "tabReports": "Suspicious Reports",
     "tabFeedback": "Visitor Feedback",
     "tabAudit": "Audit Log",
+    "tabSecurity": "Account Security",
     "kpiTotalDonations": "Total Donations",
     "kpiTotalBeneficiaries": "Total Beneficiaries",
     "kpiPendingRequests": "Pending Requests",

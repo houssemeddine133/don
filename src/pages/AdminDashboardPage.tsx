@@ -26,6 +26,7 @@ import { Label } from '../components/ui/label';
 import { Select } from '../components/ui/select';
 import { TransparencyImpactSection } from '../components/home/TransparencyImpactSection';
 import { ManageAdministratorsPanel } from '../components/admin/ManageAdministratorsPanel';
+import { ChangePasswordCard } from '../components/auth/ChangePasswordCard';
 import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../contexts/AuthContext';
 import { hasAdminPermission, isStaffRole } from '../lib/admin-rbac';
@@ -63,7 +64,8 @@ type AdminTab =
   | 'reports'
   | 'feedback'
   | 'analytics'
-  | 'audit';
+  | 'audit'
+  | 'security';
 
 type CampaignStatusFilter = 'all' | 'pending_review' | 'verified' | 'rejected' | 'closed';
 
@@ -497,6 +499,7 @@ export function AdminDashboardPage() {
       : []),
     ...(canStats ? [{ id: 'analytics' as const, label: t('dashboards.tabAnalytics') }] : []),
     ...(canAudit ? [{ id: 'audit' as const, label: t('dashboards.tabAudit') }] : []),
+    { id: 'security' as const, label: t('dashboards.tabSecurity') },
   ];
 
   const firstTabId = tabs[0]?.id;
@@ -1609,6 +1612,10 @@ export function AdminDashboardPage() {
                   </ul>
                 </CardContent>
               </Card>
+            )}
+
+            {activeTab === 'security' && (
+              <ChangePasswordCard onSuccess={(msg) => setActionMessage(msg)} />
             )}
           </div>
         </>

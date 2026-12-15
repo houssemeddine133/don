@@ -45,7 +45,9 @@
     "verifiedBadge": "Campagne vérifiée",
     "urgentBadge": "Urgent",
     "emergencyBadge": "Urgence absolue",
-    "share": "Partager"
+    "share": "Partager",
+    "illustrativeImageNote": "Visuel illustratif de simulation (ne représente pas un bénéficiaire réel).",
+    "illustrativeSectionNote": "Mention visuelle : les images des campagnes sont des illustrations de simulation et ne représentent pas de véritables bénéficiaires."
   },
   "home": {
     "urgentEyebrow": "Priorité Humanitaire",
@@ -387,7 +389,17 @@
     "invalidRecoveryLinkBody": "Ce lien de réinitialisation est manquant, invalide, expiré ou déjà utilisé. Veuillez demander un nouveau lien.",
     "requestNewResetLinkBtn": "Demander un nouveau lien",
     "verifyingRecoverySession": "Vérification du lien de récupération...",
-    "recoveringAccountFor": "Compte vérifié :"
+    "recoveringAccountFor": "Compte vérifié :",
+    "changePasswordEyebrow": "Sécurité du compte administrateur",
+    "changePasswordTitle": "Modifier le mot de passe",
+    "changePasswordSubtitle": "Mettez à jour votre mot de passe en toute sécurité tout en conservant l'intégralité de vos privilèges administrateur et de vos données.",
+    "currentPassword": "Mot de passe actuel",
+    "currentPasswordRequired": "Veuillez saisir votre mot de passe actuel.",
+    "passwordMustDiffer": "Le nouveau mot de passe doit être différent de l'actuel.",
+    "changePasswordSubmitBtn": "Mettre à jour le mot de passe",
+    "passwordChangeSuccess": "Votre mot de passe administrateur a été mis à jour avec succès.",
+    "passwordChangeFailed": "Impossible de modifier le mot de passe pour le moment.",
+    "changePasswordPreviewNotice": "Le mode aperçu utilise des sessions de démonstration temporaires. Connectez-vous avec votre compte administrateur réel pour modifier son mot de passe, ou utilisez « Mot de passe oublié ? »."
   },
   "organizer": {
     "title": "Tableau de Bord Organisateur",
@@ -450,6 +462,7 @@
     "tabReports": "Signalements",
     "tabFeedback": "Avis visiteurs",
     "tabAudit": "Audit",
+    "tabSecurity": "Sécurité du compte",
     "kpiTotalDonations": "Total des dons",
     "kpiTotalBeneficiaries": "Total bénéficiaires",
     "kpiPendingRequests": "Demandes en attente",

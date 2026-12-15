@@ -19,6 +19,27 @@ export function mapHttpStatusError(status: number): string {
   return `Authentication request failed (HTTP ${status}).`;
 }
 
+export function shouldFallbackToDirectSupabase(
+  res: Pick<Response, 'ok' | 'status'>,
+  parsed: Pick<SafeJsonResult<unknown>, 'data' | 'nonJsonError'>
+): boolean {
+  if (parsed.nonJsonError) {
+    return true;
+  }
+  if (res.status === 404 || res.status === 405 || res.status >= 500) {
+    return true;
+  }
+  return false;
+}
+
+function isLikelyHtmlPayload(trimmed: string, contentType?: string | null): boolean {
+  const ct = (contentType || '').toLowerCase();
+  if (ct.includes('text/html') || ct.includes('application/xhtml+xml')) {
+    return true;
+  }
+  return /^<!doctype\s+html\b|^<html\b/i.test(trimmed);
+}
+
 export async function parseJsonSafely<T = Record<string, unknown>>(
   res: Response
 ): Promise<SafeJsonResult<T>> {
@@ -44,9 +65,14 @@ export async function parseJsonSafely<T = Record<string, unknown>>(
     const parsed = JSON.parse(trimmed) as T;
     return { data: parsed };
   } catch {
+    const htmlReturned = isLikelyHtmlPayload(trimmed, res.headers?.get?.('content-type'));
     return {
       data: null,
-      nonJsonError: res.ok ? 'Invalid response received from server.' : mapHttpStatusError(res.status),
+      nonJsonError: res.ok
+        ? htmlReturned
+          ? 'The server returned a web page instead of an API response. Please try again or verify your backend connection.'
+          : 'Invalid response received from server.'
+        : mapHttpStatusError(res.status),
     };
   }
 }

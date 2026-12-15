@@ -28,6 +28,7 @@ import {
   findAdminInvitationByTokenHash,
   findAdminRoleByEmailOrUserId,
   findAdminRoleById,
+  findStoredUserById,
   findUserByEmail,
   findUserById,
   getAssistanceRequestCount,
@@ -68,6 +69,7 @@ import {
   updateCampaignStatus,
   updateFeedbackStatus,
   updateFraudReportStatus,
+  updateUserPasswordHash,
   updateUserProfile,
   upsertMirroredCampaign,
   verifyAssistanceRequestAndPublish,
@@ -103,6 +105,7 @@ import {
   FEEDBACK_NAME_MAX_LENGTH,
   escapeCsvCell,
   generateAnonymizedCaseCode,
+  getPasswordStrength,
   isValidEmail,
   maskAccountNumber,
   runPreliminaryCampaignChecks,
@@ -2173,6 +2176,112 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
     res.json({ user: updated });
   });
 
+  // 8b. Authenticated Password Change (verifies current password; never logs plaintext secrets)
+  app.post('/api/auth/change-password', requireAuth(), async (req: AuthenticatedRequest, res) => {
+    try {
+      const sessionUser = req.sessionUser!;
+      const currentPassword = String(req.body?.currentPassword || '');
+      const newPassword = String(req.body?.newPassword || '');
+
+      const strength = getPasswordStrength(newPassword);
+      if (!strength.hasMinLength) {
+        res.status(400).json({ error: 'New password must be at least 8 characters.' });
+        return;
+      }
+      if (!strength.hasLetter || !strength.hasNumber) {
+        res.status(400).json({ error: 'New password must include at least one letter and one number.' });
+        return;
+      }
+
+      if (sessionUser.userId.startsWith('preview-')) {
+        res.status(403).json({
+          error:
+            'Preview sessions use temporary accounts. Sign in with your real administrator account to change its password.',
+        });
+        return;
+      }
+
+      const supabaseAdmin = createServerSupabaseAdmin();
+      const supabaseAnon = createServerSupabaseAnon();
+      if (supabaseAdmin || supabaseAnon) {
+        if (!currentPassword) {
+          res.status(400).json({ error: 'Current password is required.' });
+          return;
+        }
+        const verifier = supabaseAnon || supabaseAdmin!;
+        const { data: verifyData, error: verifyErr } = await verifier.auth.signInWithPassword({
+          email: normalizeEmail(sessionUser.email),
+          password: currentPassword,
+        });
+        if (verifyErr || !verifyData.user) {
+          res.status(403).json({ error: 'Current password is incorrect.' });
+          return;
+        }
+
+        if (supabaseAdmin) {
+          const { error: adminUpdateErr } = await supabaseAdmin.auth.admin.updateUserById(
+            verifyData.user.id,
+            { password: newPassword }
+          );
+          if (adminUpdateErr) {
+            res.status(400).json({ error: adminUpdateErr.message || 'Unable to update password.' });
+            return;
+          }
+        } else if (verifyData.session) {
+          const userClient = createServerSupabaseForToken(verifyData.session.access_token);
+          if (!userClient) {
+            res.status(503).json({ error: 'Supabase authentication client is unavailable.' });
+            return;
+          }
+          const { error: userUpdateErr } = await userClient.auth.updateUser({ password: newPassword });
+          if (userUpdateErr) {
+            res.status(400).json({ error: userUpdateErr.message || 'Unable to update password.' });
+            return;
+          }
+        }
+
+        addAuditLog({
+          actorEmail: sessionUser.email,
+          action: 'PASSWORD_CHANGED',
+          entityType: 'user',
+          summary: `Password updated for authenticated ${sessionUser.role} account.`,
+        });
+        res.json({ ok: true });
+        return;
+      }
+
+      const stored = findStoredUserById(sessionUser.userId) || findUserByEmail(sessionUser.email);
+      if (!stored) {
+        res.status(404).json({ error: 'Account record not found.' });
+        return;
+      }
+
+      if (stored.passwordHash.includes(':')) {
+        if (!currentPassword || !verifyPassword(currentPassword, stored.passwordHash)) {
+          res.status(403).json({ error: 'Current password is incorrect.' });
+          return;
+        }
+      }
+
+      const updated = updateUserPasswordHash(stored.profile.id, hashPassword(newPassword));
+      if (!updated) {
+        res.status(500).json({ error: 'Unable to persist updated password.' });
+        return;
+      }
+
+      addAuditLog({
+        actorEmail: stored.profile.email,
+        action: 'PASSWORD_CHANGED',
+        entityType: 'user',
+        summary: `Password updated for authenticated ${stored.profile.role} account.`,
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      console.error('Change password error:', err);
+      res.status(500).json({ error: 'Unable to update password right now. Please try again.' });
+    }
+  });
+
   // 9. Donations & Algeria Payment Architecture (Supports Demo Payment Mode + Supabase Persistence)
   app.post(
     '/api/pledges',
@@ -3912,7 +4021,16 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
   app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     console.error('Unhandled API error:', err);
     if (!res.headersSent) {
-      res.status(500).json({ error: 'Internal server error.' });
+      const errObj = err as { status?: number; statusCode?: number; message?: string } | null;
+      const rawStatus = Number(errObj?.status ?? errObj?.statusCode ?? 500);
+      const status = Number.isFinite(rawStatus) && rawStatus >= 400 && rawStatus < 600 ? rawStatus : 500;
+      const message =
+        status < 500 && errObj?.message
+          ? errObj.message
+          : status === 413
+            ? 'Uploaded payload is too large.'
+            : 'Internal server error.';
+      res.status(status).json({ error: message });
     }
   });
 

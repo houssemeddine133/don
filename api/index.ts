@@ -29,6 +29,15 @@ export default async function handler(req: VercelIncomingRequest, res: ServerRes
     }
   }
 
-  const app = await appPromise;
-  return app(req as Parameters<typeof app>[0], res as Parameters<typeof app>[1]);
+  try {
+    const app = await appPromise;
+    return app(req as Parameters<typeof app>[0], res as Parameters<typeof app>[1]);
+  } catch (err) {
+    console.error('Vercel API invocation error:', err);
+    if (!res.headersSent) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ error: 'API server initialization failed.' }));
+    }
+  }
 }

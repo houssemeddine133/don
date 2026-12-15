@@ -70,8 +70,17 @@ export function HomePage() {
   }, [stats, cases]);
 
   const featuredCases = useMemo(() => {
+    const pillarOrder = ['case-alg-eld-010', 'case-alg-fod-003', 'case-alg-edu-002', 'case-alg-fam-004'];
     const featured = cases.filter((c) => c.isFeatured);
-    return (featured.length >= 3 ? featured : cases).slice(0, 3);
+    const pool = featured.length >= 4 ? featured : cases;
+    const sorted = [...pool].sort((a, b) => {
+      const idxA = pillarOrder.indexOf(a.id);
+      const idxB = pillarOrder.indexOf(b.id);
+      const rankA = idxA === -1 ? 99 : idxA;
+      const rankB = idxB === -1 ? 99 : idxB;
+      return rankA - rankB;
+    });
+    return sorted.slice(0, 4);
   }, [cases]);
 
   const urgentCases = useMemo(() => {
@@ -98,7 +107,7 @@ export function HomePage() {
       <section className="relative overflow-hidden border-b border-[#E4E4E7] bg-[#043927] text-white dark:border-stone-800">
         {!heroImgError && (
           <img
-            src="/src/assets/images/humanitarian_solidarity_banner_1796414270626.jpg"
+            src="/src/assets/images/sadaqati_hero_solidarity_1797358990844.jpg"
             alt={t('hero.imageAlt')}
             referrerPolicy="no-referrer"
             onError={() => setHeroImgError(true)}
@@ -319,7 +328,11 @@ export function HomePage() {
             </Link>
           </div>
 
-          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
+          <p className="mt-4 rounded-xl border border-[#E4E4E7] bg-[#FAFAF9] px-4 py-2.5 text-xs leading-relaxed text-[#52525B] dark:border-stone-800 dark:bg-stone-900 dark:text-stone-400">
+            {t('featured.illustrativeSectionNote')}
+          </p>
+
+          <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
             {featuredCases.map((item) => (
               <BeneficiaryCaseCard
                 key={item.id}

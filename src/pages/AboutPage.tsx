@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { Button } from '../components/ui/button';
@@ -6,6 +7,7 @@ import { useI18n } from '../i18n/I18nContext';
 
 export function AboutPage() {
   const { t } = useI18n();
+  const [imgError, setImgError] = useState(false);
 
   return (
     <div className="bg-[#FAFAF9] dark:bg-stone-950">
@@ -46,12 +48,23 @@ export function AboutPage() {
             </div>
 
             <div className="lg:col-span-5">
-              <div className="overflow-hidden rounded-xl border border-[#E4E4E7] bg-[#F4F4F5] shadow-sm dark:border-stone-800">
-                <img
-                  src="/src/assets/images/humanitarian_solidarity_banner_1796414270626.jpg"
-                  alt={t('aboutPage.title')}
-                  className="aspect-[4/3] w-full object-cover"
-                />
+              <div className="overflow-hidden rounded-xl border border-[#E4E4E7] bg-[#F4F4F5] shadow-sm dark:border-stone-800 dark:bg-stone-900">
+                {!imgError ? (
+                  <img
+                    src="/src/assets/images/sadaqati_hero_solidarity_1797358990844.jpg"
+                    alt={t('hero.imageAlt')}
+                    referrerPolicy="no-referrer"
+                    onError={() => setImgError(true)}
+                    className="aspect-[16/10] w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex aspect-[16/10] w-full items-center justify-center bg-[#ECFDF5] p-6 dark:bg-stone-800">
+                    <ShieldCheck className="h-10 w-10 text-[#065F46] dark:text-emerald-400" />
+                  </div>
+                )}
+                <p className="border-t border-[#E4E4E7] bg-[#FAFAF9] px-4 py-2 text-[11px] leading-snug text-[#52525B] dark:border-stone-800 dark:bg-stone-900/70 dark:text-stone-400">
+                  {t('featured.illustrativeImageNote')}
+                </p>
               </div>
             </div>
           </div>

@@ -20,7 +20,7 @@
       "destination": "/api/index?__vercel_path=$1"
     },
     {
-      "source": "/((?!api/|assets/|src/assets/|favicon\\.ico|robots\\.txt|manifest\\.webmanifest).*)",
+      "source": "/((?!api(?:/|$)|assets/|src/assets/|favicon\\.ico|robots\\.txt|manifest\\.webmanifest).*)",
       "destination": "/index.html"
     }
   ]
