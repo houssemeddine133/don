@@ -1,5 +1,5 @@
 -- Sadaqati (صدقتي) Super Administrator & Role-Based Access Control (RBAC) Migration
--- Enforces single Platform Owner (houssemmaamar65@gmail.com) as sole initial Super Admin,
+-- Enforces single Platform Owner (houssemmhr213@gmail.com) as sole initial Super Admin,
 -- adds admin_roles and admin_invitations tables, updates RLS helper functions,
 -- and prevents privilege escalation, role self-modification, or Super Admin removal/demotion.
 
@@ -47,7 +47,7 @@ create index if not exists idx_admin_invitations_email_status
   on public.admin_invitations(lower(email), status, created_at desc);
 
 -- 3. Trusted Server-Side Platform Owner Bootstrap
--- Seeds ONLY houssemmaamar65@gmail.com as the initial Platform Owner & Super Admin
+-- Seeds ONLY houssemmhr213@gmail.com as the initial Platform Owner & Super Admin
 insert into public.admin_roles (
   user_id,
   email,
@@ -60,7 +60,7 @@ insert into public.admin_roles (
 )
 select
   u.id,
-  'houssemmaamar65@gmail.com',
+  'houssemmhr213@gmail.com',
   coalesce(u.raw_user_meta_data->>'full_name', 'Platform Owner'),
   'super_admin',
   '["manage_admins","manage_platform_settings","review_requests","approve_reject_requests","verify_documents","manage_campaigns","manage_beneficiaries","manage_donations_transactions","manage_users","report_suspicious_activity","manage_feedback","view_statistics"]'::jsonb,
@@ -68,7 +68,7 @@ select
   true,
   'system_bootstrap'
 from auth.users u
-where lower(u.email) = 'houssemmaamar65@gmail.com'
+where lower(u.email) = 'houssemmhr213@gmail.com'
 on conflict (email) do update
 set
   user_id = excluded.user_id,
@@ -88,7 +88,7 @@ insert into public.admin_roles (
   invited_by
 ) values (
   null,
-  'houssemmaamar65@gmail.com',
+  'houssemmhr213@gmail.com',
   'Platform Owner (Super Admin)',
   'super_admin',
   '["manage_admins","manage_platform_settings","review_requests","approve_reject_requests","verify_documents","manage_campaigns","manage_beneficiaries","manage_donations_transactions","manage_users","report_suspicious_activity","manage_feedback","view_statistics"]'::jsonb,
@@ -105,7 +105,7 @@ set role = 'super_admin',
     account_status = 'active'
 from auth.users u
 where p.id = u.id
-  and lower(u.email) = 'houssemmaamar65@gmail.com';
+  and lower(u.email) = 'houssemmhr213@gmail.com';
 
 -- Trigger: Automatically bind verified owner auth.users signup/login to Super Admin role
 create or replace function public.bootstrap_platform_owner_on_auth()
@@ -115,7 +115,7 @@ security definer
 set search_path = public
 as $$
 begin
-  if lower(coalesce(new.email, '')) = 'houssemmaamar65@gmail.com' then
+  if lower(coalesce(new.email, '')) = 'houssemmhr213@gmail.com' then
     insert into public.profiles (id, role, full_name, preferred_locale, organizer_approved, account_status)
     values (
       new.id,
@@ -141,7 +141,7 @@ begin
       invited_by
     ) values (
       new.id,
-      'houssemmaamar65@gmail.com',
+      'houssemmhr213@gmail.com',
       coalesce(new.raw_user_meta_data->>'full_name', 'Platform Owner'),
       'super_admin',
       '["manage_admins","manage_platform_settings","review_requests","approve_reject_requests","verify_documents","manage_campaigns","manage_beneficiaries","manage_donations_transactions","manage_users","report_suspicious_activity","manage_feedback","view_statistics"]'::jsonb,
@@ -180,7 +180,7 @@ as $$
       and ar.admin_role = 'super_admin'
       and ar.is_active = true
       and ar.is_platform_owner = true
-      and lower(u.email) = 'houssemmaamar65@gmail.com'
+      and lower(u.email) = 'houssemmhr213@gmail.com'
   );
 $$;
 
@@ -289,7 +289,7 @@ begin
   end if;
 
   if tg_op = 'INSERT' then
-    if new.admin_role = 'super_admin' and lower(new.email) <> 'houssemmaamar65@gmail.com' then
+    if new.admin_role = 'super_admin' and lower(new.email) <> 'houssemmhr213@gmail.com' then
       raise exception 'Only the designated Platform Owner may hold the initial Super Administrator role.';
     end if;
   end if;

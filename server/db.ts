@@ -377,9 +377,12 @@ function ensurePlatformOwnerBootstrap(db: DatabaseSync): void {
 
   // Enforce strict rule: NO other account may retain super_admin or platform_owner status
   db.prepare(
+    "DELETE FROM admin_roles WHERE lower(email) <> ? AND invited_by = 'system_bootstrap'"
+  ).run(ownerEmail);
+  db.prepare(
     "UPDATE admin_roles SET admin_role = 'admin', is_platform_owner = 0 WHERE lower(email) <> ? AND (admin_role = 'super_admin' OR is_platform_owner = 1)"
   ).run(ownerEmail);
-  db.prepare("UPDATE users SET role = 'admin' WHERE lower(email) <> ? AND role = 'super_admin'").run(
+  db.prepare("UPDATE users SET role = 'donor' WHERE lower(email) <> ? AND role = 'super_admin'").run(
     ownerEmail
   );
 
@@ -388,16 +391,31 @@ function ensurePlatformOwnerBootstrap(db: DatabaseSync): void {
     .get(ownerEmail) as Record<string, unknown> | undefined;
 
   if (!ownerUser) {
-    const ownerId = 'platform-owner-super-admin';
-    db.prepare(`
-      INSERT INTO users (
-        id, email, password_hash, role, full_name, wilaya, country,
-        preferred_locale, organizer_approved, account_status, created_at
-      ) VALUES (?, ?, '', 'super_admin', 'Platform Owner (Super Admin)', 'Algiers', 'Algeria', 'ar', 1, 'active', ?)
-    `).run(ownerId, ownerEmail, now);
-    ownerUser = db
-      .prepare('SELECT * FROM users WHERE id = ?')
-      .get(ownerId) as Record<string, unknown>;
+    const reservedUser = db
+      .prepare("SELECT id, email, password_hash FROM users WHERE id = 'platform-owner-super-admin'")
+      .get() as { id: string; email: string; password_hash: string } | undefined;
+
+    if (reservedUser && !reservedUser.password_hash) {
+      db.prepare(
+        "UPDATE users SET email = ?, role = 'super_admin', organizer_approved = 1, account_status = 'active' WHERE id = ?"
+      ).run(ownerEmail, reservedUser.id);
+      ownerUser = db
+        .prepare('SELECT * FROM users WHERE id = ?')
+        .get(reservedUser.id) as Record<string, unknown>;
+    } else {
+      const ownerId = reservedUser
+        ? `platform-owner-${crypto.createHash('sha256').update(ownerEmail).digest('hex').slice(0, 12)}`
+        : 'platform-owner-super-admin';
+      db.prepare(`
+        INSERT INTO users (
+          id, email, password_hash, role, full_name, wilaya, country,
+          preferred_locale, organizer_approved, account_status, created_at
+        ) VALUES (?, ?, '', 'super_admin', 'Platform Owner (Super Admin)', 'Algiers', 'Algeria', 'ar', 1, 'active', ?)
+      `).run(ownerId, ownerEmail, now);
+      ownerUser = db
+        .prepare('SELECT * FROM users WHERE id = ?')
+        .get(ownerId) as Record<string, unknown>;
+    }
   } else if (ownerUser.role !== 'super_admin') {
     db.prepare(
       "UPDATE users SET role = 'super_admin', organizer_approved = 1, account_status = 'active' WHERE id = ?"
@@ -405,17 +423,24 @@ function ensurePlatformOwnerBootstrap(db: DatabaseSync): void {
   }
 
   const ownerRoleRow = db
-    .prepare('SELECT * FROM admin_roles WHERE lower(email) = ?')
-    .get(ownerEmail) as Record<string, unknown> | undefined;
+    .prepare('SELECT * FROM admin_roles WHERE lower(email) = ? OR user_id = ?')
+    .get(ownerEmail, String(ownerUser.id)) as Record<string, unknown> | undefined;
 
   if (!ownerRoleRow) {
+    const reservedRole = db
+      .prepare("SELECT id FROM admin_roles WHERE id = 'admin-role-platform-owner'")
+      .get() as { id: string } | undefined;
+    const roleId = reservedRole
+      ? `admin-role-owner-${crypto.createHash('sha256').update(ownerEmail).digest('hex').slice(0, 12)}`
+      : 'admin-role-platform-owner';
+
     db.prepare(`
       INSERT INTO admin_roles (
         id, user_id, email, full_name, admin_role, permissions_json,
         is_active, is_platform_owner, invited_by, added_at, last_activity_at
       ) VALUES (?, ?, ?, ?, 'super_admin', ?, 1, 1, 'system_bootstrap', ?, NULL)
     `).run(
-      'admin-role-platform-owner',
+      roleId,
       String(ownerUser.id),
       ownerEmail,
       String(ownerUser.full_name || 'Platform Owner (Super Admin)'),
@@ -425,9 +450,9 @@ function ensurePlatformOwnerBootstrap(db: DatabaseSync): void {
   } else {
     db.prepare(`
       UPDATE admin_roles
-      SET user_id = ?, admin_role = 'super_admin', permissions_json = ?, is_active = 1, is_platform_owner = 1
+      SET user_id = ?, email = ?, admin_role = 'super_admin', permissions_json = ?, is_active = 1, is_platform_owner = 1
       WHERE id = ?
-    `).run(String(ownerUser.id), allPermsJson, String(ownerRoleRow.id));
+    `).run(String(ownerUser.id), ownerEmail, allPermsJson, String(ownerRoleRow.id));
   }
 }
 

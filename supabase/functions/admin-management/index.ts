@@ -4,7 +4,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 
-const PLATFORM_OWNER_EMAIL = (Deno.env.get('PLATFORM_OWNER_EMAIL') || 'houssemmaamar65@gmail.com')
+const PLATFORM_OWNER_EMAIL = (Deno.env.get('PLATFORM_OWNER_EMAIL') || 'houssemmhr213@gmail.com')
   .trim()
   .toLowerCase();
 

@@ -12,7 +12,7 @@ import {
 } from './admin-rbac';
 
 test('INITIAL_SUPER_ADMIN_EMAIL is locked to the platform owner email', () => {
-  assert.equal(INITIAL_SUPER_ADMIN_EMAIL, 'houssemmaamar65@gmail.com');
+  assert.equal(INITIAL_SUPER_ADMIN_EMAIL, 'houssemmhr213@gmail.com');
 });
 
 test('isStaffRole recognizes super_admin, admin, and moderator only', () => {
@@ -83,9 +83,9 @@ test('validateAdminMutationGuard prevents non-super-admins, self-modification, a
 
   // Super Admin cannot modify or deactivate themselves
   const selfMutate = validateAdminMutationGuard({
-    actorEmail: 'houssemmaamar65@gmail.com',
+    actorEmail: 'houssemmhr213@gmail.com',
     actorRole: 'super_admin',
-    targetEmail: 'houssemmaamar65@gmail.com',
+    targetEmail: 'houssemmhr213@gmail.com',
     targetIsPlatformOwner: true,
     targetCurrentRole: 'super_admin',
   });
@@ -93,7 +93,7 @@ test('validateAdminMutationGuard prevents non-super-admins, self-modification, a
 
   // Cannot transfer or assign super_admin via dashboard
   const transferSuper = validateAdminMutationGuard({
-    actorEmail: 'houssemmaamar65@gmail.com',
+    actorEmail: 'houssemmhr213@gmail.com',
     actorRole: 'super_admin',
     targetEmail: 'admin2@sadaqati.dz',
     targetIsPlatformOwner: false,
@@ -104,7 +104,7 @@ test('validateAdminMutationGuard prevents non-super-admins, self-modification, a
 
   // Valid Super Admin mutation against normal admin succeeds
   const valid = validateAdminMutationGuard({
-    actorEmail: 'houssemmaamar65@gmail.com',
+    actorEmail: 'houssemmhr213@gmail.com',
     actorRole: 'super_admin',
     targetEmail: 'admin2@sadaqati.dz',
     targetIsPlatformOwner: false,
@@ -119,8 +119,8 @@ test('buildSupabaseUserProfile preserves Platform Owner Super Admin identity, ID
   const result = buildSupabaseUserProfile({
     supaUser: {
       id: ownerId,
-      email: 'HoussemMaamar65@gmail.com',
-      user_metadata: { role: 'donor', full_name: 'Houssem Maamar' },
+      email: 'HoussemMhr213@gmail.com',
+      user_metadata: { role: 'donor', full_name: 'Houssem' },
     },
     profileRow: {
       role: 'donor',

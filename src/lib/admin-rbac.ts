@@ -7,7 +7,7 @@ import type {
   UserRole,
 } from '../types/database';
 
-export const INITIAL_SUPER_ADMIN_EMAIL = 'houssemmaamar65@gmail.com';
+export const INITIAL_SUPER_ADMIN_EMAIL = 'houssemmhr213@gmail.com';
 
 export const ADMIN_STAFF_ROLES: readonly AdminStaffRole[] = [
   'super_admin',

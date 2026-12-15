@@ -20,7 +20,7 @@ begin
     safe_role := 'donor'::public.user_role;
   end if;
 
-  if lower(coalesce(new.email, '')) = 'houssemmaamar65@gmail.com' then
+  if lower(coalesce(new.email, '')) = 'houssemmhr213@gmail.com' then
     safe_role := 'super_admin'::public.user_role;
   end if;
 
@@ -65,7 +65,7 @@ insert into public.profiles (id, role, full_name, preferred_locale, organizer_ap
 select
   u.id,
   case
-    when lower(coalesce(u.email, '')) = 'houssemmaamar65@gmail.com' then 'super_admin'::public.user_role
+    when lower(coalesce(u.email, '')) = 'houssemmhr213@gmail.com' then 'super_admin'::public.user_role
     else 'donor'::public.user_role
   end,
   coalesce(nullif(trim(u.raw_user_meta_data->>'full_name'), ''), split_part(coalesce(u.email, 'member'), '@', 1)),
