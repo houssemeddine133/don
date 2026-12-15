@@ -526,7 +526,22 @@
     "feedbackNoItems": "لا توجد آراء مطابقة لمعايير التصفية المختارة.",
     "feedbackMarkedReviewedMsg": "تم تحديد الرأي كمعالج بنجاح.",
     "feedbackMarkedPendingMsg": "تمت إعادة الرأي إلى قائمة الانتظار.",
-    "feedbackDeletedMsg": "تم حذف التعليق نهائياً."
+    "feedbackDeletedMsg": "تم حذف التعليق نهائياً.",
+    "attestationModalTitle": "شهادة التحقق الميداني (نسخة محاكاة)",
+    "attestationSimulationNotice": "وضع المحاكاة — شهادة تحقق توضيحية (وثيقة عرض تجريبية وليست مستنداً رسمياً)",
+    "attestationFallbackNote": "تعذر العثور على الملف المرفوع محلياً، لذلك يتم عرض نموذج محاكاة لملف التحقق الإداري.",
+    "attestationReference": "مرجع الشهادة",
+    "attestationFile": "اسم الملف",
+    "attestationCaseCode": "رمز الحالة",
+    "attestationWilaya": "الولاية / البلد",
+    "attestationOrganizer": "لجنة المراجعة والتنظيم",
+    "attestationTargetGoal": "المبلغ المستهدف",
+    "attestationIntegrityScore": "درجة الفحص الآلي",
+    "attestationIssuedDate": "تاريخ التحقق",
+    "attestationVerificationNotes": "ملاحظات المراجعة الإدارية",
+    "attestationChecklistTitle": "عناصر التحقق المحاكاة",
+    "attestationSealAuthority": "لجنة التحقق في منصة صدقتي (محاكاة)",
+    "attestationPrintBtn": "طباعة الشهادة"
   },
   "contactFaq": {
     "eyebrow": "الدعم والحوكمة القانونية",

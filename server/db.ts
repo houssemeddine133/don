@@ -614,6 +614,25 @@ function seedInitialData(db: DatabaseSync): void {
           );
         }
       }
+
+      const existingDocsCount = (
+        db
+          .prepare('SELECT COUNT(*) AS cnt FROM campaign_documents WHERE campaign_id = ?')
+          .get(item.id) as { cnt: number }
+      ).cnt;
+      if (existingDocsCount === 0 && item.documentCount > 0) {
+        for (let i = 1; i <= item.documentCount; i += 1) {
+          insertDoc.run(
+            `doc-${item.id}-${i}`,
+            item.id,
+            `Verification Attestation #${i}`,
+            `${item.publicCode.toLowerCase()}-attestation-${i}.pdf`,
+            'application/pdf',
+            'governance@sadaqati.dz',
+            `${item.verifiedAt}T09:05:00.000Z`
+          );
+        }
+      }
     }
   }
 

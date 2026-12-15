@@ -526,7 +526,22 @@
     "feedbackNoItems": "Aucun avis ne correspond aux filtres sélectionnés.",
     "feedbackMarkedReviewedMsg": "L'avis a été marqué comme traité.",
     "feedbackMarkedPendingMsg": "L'avis a été remis en attente de traitement.",
-    "feedbackDeletedMsg": "Le commentaire a été supprimé définitivement."
+    "feedbackDeletedMsg": "Le commentaire a été supprimé définitivement.",
+    "attestationModalTitle": "Attestation de Vérification (Simulation)",
+    "attestationSimulationNotice": "MODE SIMULATION — Attestation de vérification illustrative (document de démonstration non officiel)",
+    "attestationFallbackNote": "Le fichier binaire original n'est pas archivé localement ; un aperçu simulé du dossier de vérification est affiché.",
+    "attestationReference": "Référence attestation",
+    "attestationFile": "Fichier justificatif",
+    "attestationCaseCode": "Code du dossier",
+    "attestationWilaya": "Wilaya / Pays",
+    "attestationOrganizer": "Organisme / Comité",
+    "attestationTargetGoal": "Montant objectif",
+    "attestationIntegrityScore": "Score de contrôle automatique",
+    "attestationIssuedDate": "Date de vérification",
+    "attestationVerificationNotes": "Notes de vérification administrative",
+    "attestationChecklistTitle": "Points de contrôle simulés",
+    "attestationSealAuthority": "Comité de Vérification صدقتي (Simulation)",
+    "attestationPrintBtn": "Imprimer l'attestation"
   },
   "contactFaq": {
     "eyebrow": "Support & Cadre Juridique",

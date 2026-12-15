@@ -26,10 +26,15 @@ import { Label } from '../components/ui/label';
 import { Select } from '../components/ui/select';
 import { TransparencyImpactSection } from '../components/home/TransparencyImpactSection';
 import { ManageAdministratorsPanel } from '../components/admin/ManageAdministratorsPanel';
+import {
+  VerificationAttestationDialog,
+  type AttestationPreviewTarget,
+} from '../components/admin/VerificationAttestationDialog';
 import { ChangePasswordCard } from '../components/auth/ChangePasswordCard';
 import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../contexts/AuthContext';
 import { hasAdminPermission, isStaffRole } from '../lib/admin-rbac';
+import { isSimulatedAttestationDocument } from '../lib/attestation';
 import { formatDzd } from '../lib/utils';
 import {
   ALLOWED_FEEDBACK_CATEGORIES,
@@ -121,6 +126,7 @@ export function AdminDashboardPage() {
   const [transferNotes, setTransferNotes] = useState<string>('');
   const [creatingTransfer, setCreatingTransfer] = useState(false);
   const [receiptTransfer, setReceiptTransfer] = useState<BeneficiaryTransferRecord | null>(null);
+  const [attestationTarget, setAttestationTarget] = useState<AttestationPreviewTarget | null>(null);
 
   const loadAdminSummary = useCallback(() => {
     if (!token || !isStaffRole(user?.role)) return;
@@ -395,12 +401,41 @@ export function AdminDashboardPage() {
     }
   };
 
-  const handleViewPrivateDoc = async (filename: string) => {
+  const handleViewPrivateDoc = async (
+    filename: string,
+    context?: {
+      label?: string;
+      uploadedAt?: string;
+      campaign?: AdminCampaignRow;
+      request?: AssistanceRequestRecord;
+    }
+  ) => {
+    if (isSimulatedAttestationDocument(filename, context?.label)) {
+      setAttestationTarget({
+        filename,
+        label: context?.label,
+        uploadedAt: context?.uploadedAt,
+        campaign: context?.campaign,
+        request: context?.request,
+      });
+      return;
+    }
     if (!token) return;
     const res = await fetch(`/api/uploads/private/${encodeURIComponent(filename)}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) {
+      if (res.status === 404) {
+        setAttestationTarget({
+          filename,
+          label: context?.label,
+          uploadedAt: context?.uploadedAt,
+          campaign: context?.campaign,
+          request: context?.request,
+          fallbackFromMissingFile: true,
+        });
+        return;
+      }
       setActionMessage('Unable to fetch private document.');
       return;
     }
@@ -747,7 +782,14 @@ export function AdminDashboardPage() {
                                   size="sm"
                                   variant="outline"
                                   className="h-7 text-xs"
-                                  onClick={() => handleViewPrivateDoc(doc.filename)}
+                                  data-testid={`view-doc-${doc.filename}`}
+                                  onClick={() =>
+                                    handleViewPrivateDoc(doc.filename, {
+                                      label: doc.label,
+                                      uploadedAt: doc.uploadedAt,
+                                      campaign: c,
+                                    })
+                                  }
                                 >
                                   <Eye className="h-3.5 w-3.5" />
                                   {doc.label}: {doc.filename}
@@ -878,7 +920,12 @@ export function AdminDashboardPage() {
                                   size="sm"
                                   variant="ghost"
                                   className="h-7 px-2 text-xs text-[#065F46] dark:text-emerald-400"
-                                  onClick={() => handleViewPrivateDoc(req.documentFilename!)}
+                                  onClick={() =>
+                                    handleViewPrivateDoc(req.documentFilename!, {
+                                      request: req,
+                                      uploadedAt: req.createdAt,
+                                    })
+                                  }
                                 >
                                   <Eye className="h-3.5 w-3.5" />
                                   {req.documentFilename}
@@ -1695,6 +1742,11 @@ export function AdminDashboardPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      <VerificationAttestationDialog
+        target={attestationTarget}
+        onClose={() => setAttestationTarget(null)}
+      />
     </div>
   );
 }

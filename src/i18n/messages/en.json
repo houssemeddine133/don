@@ -526,7 +526,22 @@
     "feedbackNoItems": "No feedback entries match the selected filters.",
     "feedbackMarkedReviewedMsg": "Feedback marked as reviewed.",
     "feedbackMarkedPendingMsg": "Feedback returned to pending status.",
-    "feedbackDeletedMsg": "Feedback entry permanently deleted."
+    "feedbackDeletedMsg": "Feedback entry permanently deleted.",
+    "attestationModalTitle": "Simulated Attestation de Vérification",
+    "attestationSimulationNotice": "SIMULATION MODE — Illustrative Verification Attestation (Demonstration document, not an official government certificate)",
+    "attestationFallbackNote": "The original uploaded binary was not stored locally, so a simulated verification dossier preview is displayed.",
+    "attestationReference": "Attestation Reference",
+    "attestationFile": "Document File",
+    "attestationCaseCode": "Case Code",
+    "attestationWilaya": "Wilaya / Country",
+    "attestationOrganizer": "Verification Body",
+    "attestationTargetGoal": "Target Amount",
+    "attestationIntegrityScore": "Automated Integrity Score",
+    "attestationIssuedDate": "Verification Date",
+    "attestationVerificationNotes": "Administrative Review Notes",
+    "attestationChecklistTitle": "Simulated Verification Checks",
+    "attestationSealAuthority": "Sadaqati Verification Committee (Simulation)",
+    "attestationPrintBtn": "Print Attestation"
   },
   "contactFaq": {
     "eyebrow": "Support & Legal Governance",
