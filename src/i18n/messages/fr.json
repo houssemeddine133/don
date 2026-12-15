@@ -541,7 +541,8 @@
     "attestationVerificationNotes": "Notes de vérification administrative",
     "attestationChecklistTitle": "Points de contrôle simulés",
     "attestationSealAuthority": "Comité de Vérification صدقتي (Simulation)",
-    "attestationPrintBtn": "Imprimer l'attestation"
+    "attestationPrintBtn": "Imprimer",
+    "attestationDownloadPdfBtn": "Télécharger PDF"
   },
   "contactFaq": {
     "eyebrow": "Support & Cadre Juridique",

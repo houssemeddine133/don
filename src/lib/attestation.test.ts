@@ -19,7 +19,7 @@ test('extractAttestationNumber parses sequence numbers cleanly', () => {
   assert.equal(extractAttestationNumber('unnumbered.pdf'), 1);
 });
 
-test('buildSimulatedAttestation builds distinct localized Attestation de Vérification records', () => {
+test('buildSimulatedAttestation builds distinct formal Attestation de Vérification records', () => {
   const campaign = {
     publicCode: 'ALG-ELD-010',
     title: {
@@ -59,11 +59,14 @@ test('buildSimulatedAttestation builds distinct localized Attestation de Vérifi
     'fr'
   );
 
-  assert.equal(att1.certificateTitle, 'Attestation de Vérification');
+  assert.equal(att1.certificateTitle, 'ATTESTATION DE VÉRIFICATION');
   assert.equal(att1.attestationNumber, 1);
   assert.equal(att1.referenceCode, 'SIM-ATT-ALG-ELD-010-01');
+  assert.equal(att1.formalRef, 'VER/ALG-ELD-010/2026-01');
   assert.equal(att2.attestationNumber, 2);
   assert.equal(att2.referenceCode, 'SIM-ATT-ALG-ELD-010-02');
+  assert.equal(att2.formalRef, 'VER/ALG-ELD-010/2026-02');
+  assert.notEqual(att1.verificationFingerprint, att2.verificationFingerprint);
   assert.notEqual(att1.documentKindTitle, att2.documentKindTitle);
   assert.notEqual(att1.statement, att2.statement);
   assert.equal(att1.integrityScore, 94);

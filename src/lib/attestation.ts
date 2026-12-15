@@ -39,12 +39,17 @@ export interface SimulatedAttestationContext {
 export interface SimulatedAttestationView {
   attestationNumber: number;
   referenceCode: string;
+  formalRef: string;
+  verificationFingerprint: string;
   certificateTitle: string;
+  arabicTitle: string;
   localizedSubtitle: string;
   documentKindTitle: string;
   statement: string;
+  closingClause: string;
   checklist: string[];
   caseCode: string;
+  campaignTitle: string;
   wilaya: string;
   country: string;
   organizerName: string;
@@ -75,6 +80,17 @@ export function extractAttestationNumber(filename: string, label?: string): numb
   return 1;
 }
 
+function computeVerificationFingerprint(seed: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < seed.length; i += 1) {
+    const ch = seed.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (ch + i), 0x85ebca6b) >>> 0;
+  }
+  return `${h1.toString(16).toUpperCase().padStart(8, '0')}-${h2.toString(16).toUpperCase().padStart(8, '0')}`;
+}
+
 export function buildSimulatedAttestation(
   ctx: SimulatedAttestationContext,
   locale: Locale
@@ -91,6 +107,7 @@ export function buildSimulatedAttestation(
     ctx.request?.createdAt ||
     new Date().toISOString()
   ).slice(0, 10);
+  const year = issuedDate.slice(0, 4) || '2026';
   const integrityScore = ctx.campaign?.autoCheckScore ?? null;
   const targetAmountDzd =
     ctx.campaign?.targetAmountDzd ?? ctx.request?.requestedAmountDzd ?? null;
@@ -101,91 +118,112 @@ export function buildSimulatedAttestation(
     null;
 
   const cleanCode = caseCode.replace(/[^a-zA-Z0-9-]/g, '').toUpperCase() || 'DOSSIER';
-  const referenceCode = `SIM-ATT-${cleanCode}-${String(num).padStart(2, '0')}`;
+  const seq = String(num).padStart(2, '0');
+  const referenceCode = `SIM-ATT-${cleanCode}-${seq}`;
+  const formalRef = `VER/${cleanCode}/${year}-${seq}`;
+  const verificationFingerprint = computeVerificationFingerprint(
+    `${formalRef}|${ctx.filename}|${wilaya}|${issuedDate}`
+  );
+  const campaignTitle =
+    ctx.campaign?.title?.[locale] ||
+    ctx.campaign?.title?.fr ||
+    ctx.campaign?.title?.en ||
+    caseCode;
 
   const subtitles: Record<Locale, string> = {
-    fr: 'Certificat de contrôle administratif et de vérification humanitaire (Simulation)',
-    en: 'Administrative Review & Humanitarian Verification Certificate (Simulation)',
-    ar: 'شهادة التحقق الإداري والمراجعة الإنسانية الميدانية (نسخة محاكاة)',
+    fr: 'Comité Indépendant de Vérification Administrative & Humanitaire',
+    en: 'Independent Humanitarian & Administrative Verification Committee',
+    ar: 'اللجنة المستقلة للتحقق الإداري والمطابقة الإنسانية',
   };
 
   const kindsByLocale: Record<Locale, Record<number, string>> = {
     fr: {
-      1: 'Attestation Sociale et de Résidence Locale',
-      2: 'Attestation Technique des Besoins et Évaluation Financière',
-      3: 'Attestation de Double Contrôle, Conformité & Anonymisation',
+      1: 'Volet I — Enquête Sociale & Attestation de Résidence Locale',
+      2: 'Volet II — Évaluation Technique des Besoins & Justification Financière',
+      3: 'Volet III — Procès-Verbal de Double Contrôle & Anonymisation',
     },
     en: {
-      1: 'Social Eligibility & Municipal Residency Attestation',
-      2: 'Needs Assessment & Cost Verification Attestation',
-      3: 'Committee Dual-Control & Identity Anonymization Sign-Off',
+      1: 'Part I — Social Eligibility & Municipal Residency Attestation',
+      2: 'Part II — Needs Assessment & Financial Cost Justification',
+      3: 'Part III — Dual-Control Committee & Privacy Anonymization Sign-Off',
     },
     ar: {
-      1: 'شهادة الوضع الاجتماعي وإثبات الإقامة المحلية',
-      2: 'شهادة تقدير الاحتياجات الإنسانية والتكلفة المالية',
-      3: 'شهادة التدقيق المزدوج وحماية سرية المستفيد',
+      1: 'الملحق الأول — التحقق الاجتماعي وإثبات الإقامة المحلية',
+      2: 'الملحق الثاني — تقييم الاحتياجات الإنسانية ومراجعة التكلفة المالية',
+      3: 'الملحق الثالث — محضر التدقيق المزدوج وحماية سرية المستفيد',
     },
   };
 
   const defaultKind: Record<Locale, string> = {
-    fr: `Pièce Justificative Vérifiée #${num}`,
-    en: `Verified Supporting Attestation #${num}`,
-    ar: `وثيقة تحقق مساندة رقم ${num}`,
+    fr: `Pièce Justificative Vérifiée — Volet #${num}`,
+    en: `Verified Supporting Document — Part #${num}`,
+    ar: `وثيقة تحقق مساندة — الملحق رقم ${num}`,
   };
 
   const documentKindTitle = kindsByLocale[locale][num] || defaultKind[locale];
 
   const statementsByLocale: Record<Locale, Record<number, string>> = {
     fr: {
-      1: `Le comité de vérification de صدقتي (Sadaqati) atteste, dans le cadre de cette simulation, que le dossier référencé ${caseCode} (${wilaya}, ${country}) a fait l'objet d'un contrôle social de résidence et de composition familiale avec protection stricte de l'identité du bénéficiaire.`,
-      2: `Le comité atteste, à titre de démonstration, que l'estimation des besoins pour le dossier ${caseCode} (${wilaya}) a été examinée au regard des pièces justificatives déposées et des besoins essentiels déclarés.`,
-      3: `La présente attestation simulée confirme la validation en double contrôle du dossier ${caseCode} (score de cohérence ${integrityScore ?? 90}/100) et l'anonymisation complète des données personnelles avant publication.`,
+      1: `Nous soussignés, membres du Comité de Vérification de la plateforme صدقتي (Sadaqati), attestons après examen du dossier anonymisé N° ${caseCode} sis à la wilaya de ${wilaya} (${country}), que la situation sociale du foyer bénéficiaire et les pièces d'éligibilité locale ont été vérifiées conformément à notre charte de confidentialité.`,
+      2: `Nous soussignés, membres du Comité de Vérification de la plateforme صدقتي (Sadaqati), attestons que l'évaluation des besoins et le devis estimatif du dossier N° ${caseCode} (${wilaya}) ont été contrôlés et jugés cohérents avec les justificatifs fournis pour l'accompagnement humanitaire déclaré.`,
+      3: `Nous soussignés, membres du Comité de Vérification de la plateforme صدقتي (Sadaqati), certifions que le dossier N° ${caseCode} a satisfait au contrôle automatisé (${integrityScore ?? 90}/100) ainsi qu'à la validation administrative en double lecture, garantissant l'anonymat complet des bénéficiaires.`,
     },
     en: {
-      1: `The Sadaqati Verification Committee certifies, for this platform simulation, that dossier ${caseCode} (${wilaya}, ${country}) passed local municipal residency and household eligibility review with strict beneficiary identity protection.`,
-      2: `This simulated attestation confirms that the stated humanitarian scope and target budget for dossier ${caseCode} (${wilaya}) align with the supporting estimates submitted for administrative review.`,
-      3: `This simulated sign-off records dual-control committee approval for dossier ${caseCode} (automated check ${integrityScore ?? 90}/100) and confirms full removal of personally identifying data from public pages.`,
+      1: `We, the undersigned members of the صدقتي (Sadaqati) Verification Committee, hereby certify that anonymized dossier No. ${caseCode} located in ${wilaya} (${country}) underwent local social eligibility and residency verification in full compliance with our beneficiary privacy charter.`,
+      2: `We, the undersigned members of the صدقتي (Sadaqati) Verification Committee, hereby attest that the humanitarian needs estimate and supporting cost documentation for dossier No. ${caseCode} (${wilaya}) were reviewed and found consistent with the stated relief scope.`,
+      3: `We, the undersigned members of the صدقتي (Sadaqati) Verification Committee, certify that dossier No. ${caseCode} passed automated integrity screening (${integrityScore ?? 90}/100) and dual-reviewer sign-off, with all personally identifying records strictly isolated from public view.`,
     },
     ar: {
-      1: `تشهد لجنة التحقق في منصة صدقتي، في إطار هذه المحاكاة، بأن الملف المرجعي ${caseCode} (${wilaya}، ${country}) قد استوفى مراجعة الوضع الاجتماعي وإثبات الإقامة المحلية مع حماية كاملة لهوية المستفيد.`,
-      2: `تؤكد هذه الشهادة التوضيحية مراجعة تقدير الاحتياجات الإنسانية والميزانية المطلوبة للملف ${caseCode} (${wilaya}) ومطابقتها مع الوثائق الداعمة المقدمة للإدارة.`,
-      3: `توثّق هذه الشهادة المحاكاة إتمام المراجعة المزدوجة للملف ${caseCode} (درجة الفحص الآلي ${integrityScore ?? 90}/100) والتأكد من إخفاء جميع البيانات الشخصية قبل النشر العام.`,
+      1: `نشهد نحن أعضاء لجنة التحقق في منصة صدقتي، بعد فحص الملف المجهول الهوية رقم ${caseCode} بولاية ${wilaya} (${country})، بأنه قد تم التحقق من الحالة الاجتماعية وإثبات الإقامة المحلية وفق ميثاق سرية البيانات وحماية كرامة المستفيدين.`,
+      2: `نشهد نحن أعضاء لجنة التحقق في منصة صدقتي أن دراسة الاحتياجات الإنسانية والتقدير المالي للملف رقم ${caseCode} (${wilaya}) قد خضعا للمراجعة الإدارية وتبين تطابقهما مع الوثائق الداعمة المقدمة.`,
+      3: `نصادق نحن أعضاء لجنة التحقق في منصة صدقتي على أن الملف رقم ${caseCode} قد اجتاز الفحص الآلي (${integrityScore ?? 90}/100) والمراجعة المزدوجة بنجاح، مع عزل تام لكافة البيانات الشخصية عن العرض العام.`,
     },
   };
 
   const defaultStatement: Record<Locale, string> = {
-    fr: `Document administratif simulé rattaché au dossier ${caseCode} (${wilaya}, ${country}) pour illustrer la procédure de vérification confidentielle sur صدقتي.`,
-    en: `Simulated administrative verification record attached to dossier ${caseCode} (${wilaya}, ${country}) demonstrating Sadaqati confidential document review.`,
-    ar: `وثيقة تحقق إدارية محاكاة مرتبطة بالملف ${caseCode} (${wilaya}، ${country}) لتوضيح آلية المراجعة السرية للوثائق في منصة صدقتي.`,
+    fr: `Nous attestons que la pièce référencée ${ctx.filename}, rattachée au dossier ${caseCode} (${wilaya}, ${country}), a été examinée par le Comité de Vérification de صدقتي dans le cadre d'une démonstration simulée.`,
+    en: `We attest that document ${ctx.filename}, linked to dossier ${caseCode} (${wilaya}, ${country}), was reviewed by the صدقتي Verification Committee as part of this simulated demonstration dossier.`,
+    ar: `نشهد بأن الوثيقة المرجعية ${ctx.filename} المرتبطة بالملف رقم ${caseCode} (${wilaya}، ${country}) قد خضعت لمراجعة لجنة التحقق في صدقتي ضمن نموذج المحاكاة الإدارية.`,
+  };
+
+  const closingByLocale: Record<Locale, string> = {
+    fr: 'En foi de quoi la présente attestation de démonstration est délivrée pour servir de justificatif d’audit interne sur la plateforme صدقتي.',
+    en: 'In witness whereof, this simulated demonstration attestation is issued for internal governance and audit verification on صدقتي.',
+    ar: 'وبناءً عليه، تم تحرير هذه الشهادة التوضيحية المحاكاة لاعتمادها في سجل المراجعة والتدقيق الداخلي لمنصة صدقتي.',
   };
 
   const checklistsByLocale: Record<Locale, string[]> = {
     fr: [
       'Identité civile et coordonnées privées isolées du registre public',
-      'Cohérence territoriale (wilaya) et situation humanitaire vérifiée',
-      'Validation administrative enregistrée dans le journal d’audit',
+      'Cohérence territoriale (wilaya) et situation humanitaire contrôlées',
+      'Signature du comité consignée dans le journal d’audit de gouvernance',
     ],
     en: [
       'Personal identity and private contact details isolated from public listing',
-      'Wilaya residency and humanitarian need scope reviewed',
-      'Administrative verification milestone logged in governance audit trail',
+      'Wilaya residency and humanitarian need scope verified',
+      'Committee verification milestone logged in governance audit trail',
     ],
     ar: [
       'عزل الهوية الشخصية ومعلومات الاتصال الخاصة عن العرض العام',
       'التحقق من الولاية ونطاق الاحتياج الإنساني المصرّح به',
-      'تسجيل خطوة المراجعة الإدارية في سجل التدقيق والحوكمة',
+      'تقييد مصادقة اللجنة في سجل التدقيق والحوكمة',
     ],
   };
 
   return {
     attestationNumber: num,
     referenceCode,
-    certificateTitle: 'Attestation de Vérification',
+    formalRef,
+    verificationFingerprint,
+    certificateTitle: 'ATTESTATION DE VÉRIFICATION',
+    arabicTitle: 'شهادة التحقق والمطابقة الإدارية',
     localizedSubtitle: subtitles[locale],
     documentKindTitle,
     statement: statementsByLocale[locale][num] || defaultStatement[locale],
+    closingClause: closingByLocale[locale],
     checklist: checklistsByLocale[locale],
     caseCode,
+    campaignTitle,
     wilaya,
     country,
     organizerName,

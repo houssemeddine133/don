@@ -541,7 +541,8 @@
     "attestationVerificationNotes": "Administrative Review Notes",
     "attestationChecklistTitle": "Simulated Verification Checks",
     "attestationSealAuthority": "Sadaqati Verification Committee (Simulation)",
-    "attestationPrintBtn": "Print Attestation"
+    "attestationPrintBtn": "Print",
+    "attestationDownloadPdfBtn": "Download PDF"
   },
   "contactFaq": {
     "eyebrow": "Support & Legal Governance",

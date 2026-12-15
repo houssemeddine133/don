@@ -541,7 +541,8 @@
     "attestationVerificationNotes": "ملاحظات المراجعة الإدارية",
     "attestationChecklistTitle": "عناصر التحقق المحاكاة",
     "attestationSealAuthority": "لجنة التحقق في منصة صدقتي (محاكاة)",
-    "attestationPrintBtn": "طباعة الشهادة"
+    "attestationPrintBtn": "طباعة",
+    "attestationDownloadPdfBtn": "تحميل PDF"
   },
   "contactFaq": {
     "eyebrow": "الدعم والحوكمة القانونية",
