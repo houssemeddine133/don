@@ -33,6 +33,22 @@ import {
 import { ChangePasswordCard } from '../components/auth/ChangePasswordCard';
 import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../contexts/AuthContext';
+import {
+  approveAssistanceRequest,
+  createBeneficiaryTransfer,
+  deleteFeedbackEntry,
+  deleteRejectedCampaignById,
+  downloadAdminCsvReport,
+  downloadPrivateDocument,
+  getAdminFeedbackList,
+  rejectAssistanceRequest,
+  updateBeneficiaryTransferStatus,
+  updateCampaignDecision,
+  updateFeedbackStatus,
+  updateFraudReportStatus,
+  updateUserAccount,
+} from '../services/adminService';
+import { getDashboardSummary } from '../services/assistanceService';
 import { hasAdminPermission, isStaffRole } from '../lib/admin-rbac';
 import { isSimulatedAttestationDocument } from '../lib/attestation';
 import { formatDzd } from '../lib/utils';
@@ -128,22 +144,27 @@ export function AdminDashboardPage() {
   const [receiptTransfer, setReceiptTransfer] = useState<BeneficiaryTransferRecord | null>(null);
   const [attestationTarget, setAttestationTarget] = useState<AttestationPreviewTarget | null>(null);
 
+  // Load all admin queues, campaigns, transfers, users, logs, and feedback
   const loadAdminSummary = useCallback(() => {
     if (!token || !isStaffRole(user?.role)) return;
     setLoading(true);
     const canReadFeedback = hasAdminPermission(user, 'manage_feedback');
     Promise.all([
-      fetch('/api/dashboard/summary', {
-        headers: { Authorization: `Bearer ${token}` },
-      }).then((res) => (res.ok ? res.json() : null)),
-      canReadFeedback
-        ? fetch('/api/admin/feedback', {
-            headers: { Authorization: `Bearer ${token}` },
-          }).then((res) => (res.ok ? res.json() : null))
-        : Promise.resolve(null),
+      getDashboardSummary<{
+        role?: string;
+        stats?: PlatformImpactStats | null;
+        campaigns?: AdminCampaignRow[];
+        reviewQueue?: AssistanceRequestRecord[];
+        users?: UserProfile[];
+        fraudReports?: FraudReportRecord[];
+        donations?: DonationPledgeRecord[];
+        transfers?: BeneficiaryTransferRecord[];
+        auditLogs?: AuditLogRecord[];
+      }>(token),
+      canReadFeedback ? getAdminFeedbackList(token) : Promise.resolve(null),
     ])
       .then(([summaryData, feedbackData]) => {
-        if (isStaffRole(summaryData?.role)) {
+        if (summaryData && isStaffRole(summaryData.role)) {
           setStats(summaryData.stats || null);
           setCampaigns(summaryData.campaigns || []);
           const queue: AssistanceRequestRecord[] = summaryData.reviewQueue || [];
@@ -161,8 +182,8 @@ export function AdminDashboardPage() {
           setTransfers(summaryData.transfers || []);
           setAuditLogs(summaryData.auditLogs || []);
         }
-        if (feedbackData?.feedback) {
-          setFeedbackItems(feedbackData.feedback);
+        if (feedbackData) {
+          setFeedbackItems(feedbackData);
         }
       })
       .finally(() => setLoading(false));
@@ -175,70 +196,50 @@ export function AdminDashboardPage() {
   const handleVerifyRequest = async (id: string) => {
     if (!token) return;
     setActionMessage(null);
-    const res = await fetch(`/api/admin/requests/${id}/verify`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const data = await res.json();
-    if (res.ok) {
-      setActionMessage(`${t('statuses.verified')} · ${data.verifiedCase.publicCode}`);
+    const result = await approveAssistanceRequest(id, token);
+    if (result.ok) {
+      setActionMessage(`${t('statuses.verified')} · ${result.publicCode || ''}`);
       loadAdminSummary();
     } else {
-      setActionMessage(data.error || 'Action failed.');
+      setActionMessage(result.error || 'Action failed.');
     }
   };
 
   const handleRejectRequest = async (id: string) => {
     if (!token) return;
     setActionMessage(null);
-    const res = await fetch(`/api/admin/requests/${id}/reject`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const data = await res.json();
-    if (res.ok) {
-      setActionMessage(`${t('dashboards.requestRejectedMsg')} (${data.request?.referenceTicket || ''})`);
+    const result = await rejectAssistanceRequest(id, token);
+    if (result.ok) {
+      setActionMessage(`${t('dashboards.requestRejectedMsg')} (${result.referenceTicket || ''})`);
       loadAdminSummary();
     } else {
-      setActionMessage(data.error || 'Action failed.');
+      setActionMessage(result.error || 'Action failed.');
     }
   };
 
   const handleCampaignDecision = async (id: string, decision: 'verify' | 'reject' | 'close') => {
     if (!token) return;
     setActionMessage(null);
-    const res = await fetch(`/api/admin/campaigns/${id}/decision`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ decision, notes: notesByCampaign[id] || '' }),
-    });
-    const data = await res.json();
-    if (res.ok) {
+    const result = await updateCampaignDecision(id, decision, notesByCampaign[id] || '', token);
+    if (result.ok) {
       setActionMessage(
-        `${t('dashboards.campaignStatusUpdated')} (${data.campaign.publicCode}: ${t(`statuses.${data.campaign.status}`)})`
+        `${t('dashboards.campaignStatusUpdated')} (${result.publicCode || ''}: ${t(`statuses.${result.status || decision}`)})`
       );
       loadAdminSummary();
     } else {
-      setActionMessage(data.error || 'Unable to update campaign.');
+      setActionMessage(result.error || 'Unable to update campaign.');
     }
   };
 
   const handleDeleteCampaign = async (id: string) => {
     if (!token) return;
     setActionMessage(null);
-    const res = await fetch(`/api/admin/campaigns/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const data = await res.json();
-    if (res.ok) {
+    const result = await deleteRejectedCampaignById(id, token);
+    if (result.ok) {
       setActionMessage(t('dashboards.campaignDeletedMsg'));
       loadAdminSummary();
     } else {
-      setActionMessage(data.error || 'Unable to delete campaign.');
+      setActionMessage(result.error || 'Unable to delete campaign.');
     }
   };
 
@@ -248,31 +249,24 @@ export function AdminDashboardPage() {
     setActionMessage(null);
     setCreatingTransfer(true);
     try {
-      const res = await fetch('/api/admin/transfers', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
+      const result = await createBeneficiaryTransfer(
+        {
           requestId: selectedRequestId,
           payoutMethod: transferMethod,
           amountDzd: Number(transferAmountDzd),
           status: transferInitialStatus,
           adminNotes: transferNotes.trim() || null,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setActionMessage(data.error || 'Unable to create simulated transfer.');
+        },
+        token
+      );
+      if (!result.ok || !result.transfer) {
+        setActionMessage(result.error || 'Unable to create simulated transfer.');
         return;
       }
-      setActionMessage(`${DEMO_TRANSFER_NOTICE} · ${data.transfer.referenceCode}`);
+      setActionMessage(`${DEMO_TRANSFER_NOTICE} · ${result.transfer.referenceCode}`);
       setTransferNotes('');
-      setReceiptTransfer(data.transfer);
+      setReceiptTransfer(result.transfer);
       loadAdminSummary();
-    } catch {
-      setActionMessage('Network error creating transfer.');
     } finally {
       setCreatingTransfer(false);
     }
@@ -281,41 +275,21 @@ export function AdminDashboardPage() {
   const handleUpdateTransferStatus = async (transferId: string, nextStatus: TransferStatus) => {
     if (!token) return;
     setActionMessage(null);
-    const res = await fetch(`/api/admin/transfers/${transferId}`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ status: nextStatus }),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      setActionMessage(`${data.transfer.referenceCode} → ${t(`statuses.${nextStatus}`)}`);
+    const result = await updateBeneficiaryTransferStatus(transferId, nextStatus, token);
+    if (result.ok) {
+      setActionMessage(`${result.referenceCode || ''} → ${t(`statuses.${nextStatus}`)}`);
       loadAdminSummary();
     } else {
-      setActionMessage(data.error || 'Unable to update transfer.');
+      setActionMessage(result.error || 'Unable to update transfer.');
     }
   };
 
   const handleDownloadCsv = async (type: 'all' | 'donations' | 'transfers') => {
     if (!token) return;
-    const res = await fetch(`/api/admin/reports/export?type=${type}&format=csv`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) {
+    const ok = await downloadAdminCsvReport(type, token);
+    if (!ok) {
       setActionMessage('Unable to export CSV report.');
-      return;
     }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `sadaqati-${type}-report.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
   };
 
   const handleUpdateUser = async (
@@ -324,20 +298,12 @@ export function AdminDashboardPage() {
   ) => {
     if (!token) return;
     setActionMessage(null);
-    const res = await fetch(`/api/admin/users/${targetId}`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(patch),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      setActionMessage(`Updated account ${data.user.email}.`);
+    const result = await updateUserAccount(targetId, patch, token);
+    if (result.ok) {
+      setActionMessage(`Updated account ${result.email || targetId}.`);
       loadAdminSummary();
     } else {
-      setActionMessage(data.error || 'Unable to update user.');
+      setActionMessage(result.error || 'Unable to update user.');
     }
   };
 
@@ -347,15 +313,8 @@ export function AdminDashboardPage() {
   ) => {
     if (!token) return;
     setActionMessage(null);
-    const res = await fetch(`/api/admin/reports/${reportId}`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ status }),
-    });
-    if (res.ok) {
+    const ok = await updateFraudReportStatus(reportId, status, token);
+    if (ok) {
       setActionMessage(`Updated suspicious report to ${status}.`);
       loadAdminSummary();
     }
@@ -364,16 +323,8 @@ export function AdminDashboardPage() {
   const handleUpdateFeedbackStatus = async (id: string, nextStatus: FeedbackStatus) => {
     if (!token) return;
     setActionMessage(null);
-    const res = await fetch(`/api/admin/feedback/${id}`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ status: nextStatus }),
-    });
-    const data = await res.json();
-    if (res.ok) {
+    const result = await updateFeedbackStatus(id, nextStatus, token);
+    if (result.ok) {
       setActionMessage(
         nextStatus === 'reviewed'
           ? t('dashboards.feedbackMarkedReviewedMsg')
@@ -381,23 +332,19 @@ export function AdminDashboardPage() {
       );
       loadAdminSummary();
     } else {
-      setActionMessage(data?.error || 'Unable to update feedback.');
+      setActionMessage(result.error || 'Unable to update feedback.');
     }
   };
 
   const handleDeleteFeedback = async (id: string) => {
     if (!token) return;
     setActionMessage(null);
-    const res = await fetch(`/api/admin/feedback/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const data = await res.json();
-    if (res.ok) {
+    const result = await deleteFeedbackEntry(id, token);
+    if (result.ok) {
       setActionMessage(t('dashboards.feedbackDeletedMsg'));
       loadAdminSummary();
     } else {
-      setActionMessage(data?.error || 'Unable to delete feedback.');
+      setActionMessage(result.error || 'Unable to delete feedback.');
     }
   };
 
@@ -421,33 +368,19 @@ export function AdminDashboardPage() {
       return;
     }
     if (!token) return;
-    const res = await fetch(`/api/uploads/private/${encodeURIComponent(filename)}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) {
-      if (res.status === 404) {
-        setAttestationTarget({
-          filename,
-          label: context?.label,
-          uploadedAt: context?.uploadedAt,
-          campaign: context?.campaign,
-          request: context?.request,
-          fallbackFromMissingFile: true,
-        });
-        return;
-      }
+    const outcome = await downloadPrivateDocument(filename, token);
+    if (outcome === 'not_found') {
+      setAttestationTarget({
+        filename,
+        label: context?.label,
+        uploadedAt: context?.uploadedAt,
+        campaign: context?.campaign,
+        request: context?.request,
+        fallbackFromMissingFile: true,
+      });
+    } else if (outcome === 'error') {
       setActionMessage('Unable to fetch private document.');
-      return;
     }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
   };
 
   const pendingRequestsCount =

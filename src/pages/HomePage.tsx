@@ -21,7 +21,7 @@ import { PledgeDialog } from '../components/cases/PledgeDialog';
 import { TransparencyImpactSection } from '../components/home/TransparencyImpactSection';
 import { useI18n } from '../i18n/I18nContext';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { fetchPublicCampaignsSafe } from '../lib/campaign-client';
+import { computeStatsFromCases, getDonationCases } from '../services/campaignService';
 import { INITIAL_VERIFIED_CASES } from '../data/cases';
 import { formatDzd } from '../lib/utils';
 import type {
@@ -39,9 +39,10 @@ export function HomePage() {
   const [selectedCase, setSelectedCase] = useState<PublicBeneficiaryCase | null>(null);
   const [heroImgError, setHeroImgError] = useState(false);
 
+  // Load verified humanitarian campaigns and live impact counters on page open
   useEffect(() => {
     let active = true;
-    fetchPublicCampaignsSafe({ supabaseClient })
+    getDonationCases(supabaseClient)
       .then((data) => {
         if (!active) return;
         setCases(data.cases);
@@ -56,23 +57,13 @@ export function HomePage() {
     };
   }, [supabaseClient]);
 
-  const liveStats = useMemo<PlatformImpactStats>(() => {
-    if (stats) return stats;
-    return {
-      totalCollectedDzd: cases.reduce((sum, c) => sum + c.pledgedAmountDzd, 0),
-      totalDistributedDzd: 0,
-      verifiedCampaignsCount: cases.length,
-      completedCampaignsCount: cases.filter(
-        (c) => c.status === 'funded' || c.status === 'goal_reached' || c.status === 'transfer_completed'
-      ).length,
-      beneficiariesHelpedCount: cases.reduce(
-        (sum, c) => sum + (c.beneficiariesHelped || c.householdDependents),
-        0
-      ),
-      totalDonorsCount: cases.reduce((sum, c) => sum + (c.donorsCount || 0), 0),
-    };
-  }, [stats, cases]);
+  // Use server statistics when available, otherwise compute totals directly from loaded cases
+  const liveStats = useMemo<PlatformImpactStats>(
+    () => stats || computeStatsFromCases(cases),
+    [stats, cases]
+  );
 
+  // Display the 4 core humanitarian pillars first on the homepage
   const featuredCases = useMemo(() => {
     const pillarOrder = ['case-alg-eld-010', 'case-alg-fod-003', 'case-alg-edu-002', 'case-alg-fam-004'];
     const featured = cases.filter((c) => c.isFeatured);
@@ -93,9 +84,10 @@ export function HomePage() {
       .slice(0, 3);
   }, [cases]);
 
+  // Refresh homepage counters after a donor completes a contribution
   const handlePledgeSuccess = (updatedCase: PublicBeneficiaryCase) => {
     setCases((prev) => prev.map((c) => (c.id === updatedCase.id ? updatedCase : c)));
-    fetchPublicCampaignsSafe({ supabaseClient })
+    getDonationCases(supabaseClient)
       .then((data) => {
         if (data.stats) setStats(data.stats);
         if (Array.isArray(data.recentApprovedRequests)) {

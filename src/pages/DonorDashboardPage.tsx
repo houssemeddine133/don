@@ -12,6 +12,10 @@ import {
 import { NotificationsPanel, ProfileEditorCard } from '../components/dashboard/AccountPanels';
 import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../contexts/AuthContext';
+import {
+  getDashboardSummary,
+  markNotificationAsRead,
+} from '../services/assistanceService';
 import { DEMO_PAYMENT_NOTICE } from '../lib/demo-cib';
 import { formatDzd } from '../lib/utils';
 import type { DonationPledgeRecord, NotificationRecord } from '../types/database';
@@ -25,13 +29,16 @@ export function DonorDashboardPage() {
   const [loading, setLoading] = useState(false);
   const [selectedReceipt, setSelectedReceipt] = useState<DonationPledgeRecord | null>(null);
 
+  // Load donor pledges, totals, and notifications
   useEffect(() => {
     if (!token || user?.role !== 'donor') return;
     setLoading(true);
-    fetch('/api/dashboard/summary', {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((res) => (res.ok ? res.json() : null))
+    getDashboardSummary<{
+      role?: string;
+      pledges?: DonationPledgeRecord[];
+      totalPledgedDzd?: number;
+      notifications?: NotificationRecord[];
+    }>(token)
       .then((data) => {
         if (data?.role === 'donor') {
           setPledges(data.pledges || []);
@@ -44,10 +51,7 @@ export function DonorDashboardPage() {
 
   const handleMarkRead = async (id: string) => {
     if (!token) return;
-    await fetch(`/api/notifications/${id}/read`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    await markNotificationAsRead(id, token);
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
   };
 

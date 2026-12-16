@@ -8,11 +8,7 @@ import { Select } from '../components/ui/select';
 import { Textarea } from '../components/ui/textarea';
 import { useI18n } from '../i18n/I18nContext';
 import { useSupabase } from '../contexts/SupabaseContext';
-import {
-  fetchWithTimeout,
-  parseJsonSafely,
-  shouldFallbackToDirectSupabase,
-} from '../lib/auth-client';
+import { submitUserFeedback } from '../services/assistanceService';
 import {
   ALLOWED_FEEDBACK_CATEGORIES,
   FEEDBACK_MESSAGE_MAX_LENGTH,
@@ -46,31 +42,7 @@ export function FeedbackPage() {
 
   const displayedRating = hoverRating ?? rating;
 
-  const submitDirectSupabaseFeedback = async (): Promise<SubmittedSummary | null> => {
-    if (!supabaseClient) return null;
-    const recordId =
-      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    const createdAt = new Date().toISOString();
-    const { error } = await supabaseClient.from('feedback').insert({
-      id: recordId,
-      name: name.trim() || null,
-      rating,
-      category,
-      message: message.trim(),
-      status: 'pending',
-      created_at: createdAt,
-    });
-    if (error) return null;
-    return {
-      id: recordId,
-      rating,
-      category,
-      createdAt,
-    };
-  };
-
+  // Validate and save the visitor's feedback to the backend / Supabase
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setServerError(null);
@@ -89,67 +61,29 @@ export function FeedbackPage() {
     setErrors({});
     setSubmitting(true);
     try {
-      const res = await fetchWithTimeout('/api/feedback', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'XMLHttpRequest',
-        },
-        body: JSON.stringify({
+      const result = await submitUserFeedback(
+        {
           name: name.trim() || null,
           rating,
           category,
           message: message.trim(),
-        }),
-      });
-      const parsed = await parseJsonSafely<{
-        feedback?: { id?: string; rating?: number; category?: FeedbackCategory; createdAt?: string };
-        errors?: ValidationErrors;
-        error?: string;
-      }>(res);
-      const data = parsed.data;
+        },
+        supabaseClient
+      );
 
-      if (shouldFallbackToDirectSupabase(res, parsed)) {
-        const fallbackSummary = await submitDirectSupabaseFeedback();
-        if (fallbackSummary) {
-          setSubmitted(fallbackSummary);
-          setName('');
-          setMessage('');
-          setRating(5);
-          setCategory('suggestion');
-          return;
+      if (!result.ok || !result.summary) {
+        if (result.errors && typeof result.errors === 'object') {
+          setErrors(result.errors);
         }
-      }
-
-      if (!res.ok || parsed.nonJsonError || !data?.feedback) {
-        if (data?.errors && typeof data.errors === 'object') {
-          setErrors(data.errors);
-        }
-        setServerError(data?.error || parsed.nonJsonError || t('feedback.errorGeneric'));
+        setServerError(result.error || t('feedback.errorGeneric'));
         return;
       }
 
-      setSubmitted({
-        id: String(data?.feedback?.id || ''),
-        rating: Number(data?.feedback?.rating || rating),
-        category: data?.feedback?.category || category,
-        createdAt: String(data?.feedback?.createdAt || new Date().toISOString()),
-      });
+      setSubmitted(result.summary);
       setName('');
       setMessage('');
       setRating(5);
       setCategory('suggestion');
-    } catch {
-      const fallbackSummary = await submitDirectSupabaseFeedback();
-      if (fallbackSummary) {
-        setSubmitted(fallbackSummary);
-        setName('');
-        setMessage('');
-        setRating(5);
-        setCategory('suggestion');
-        return;
-      }
-      setServerError(t('feedback.errorGeneric'));
     } finally {
       setSubmitting(false);
     }

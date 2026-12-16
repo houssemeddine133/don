@@ -7,7 +7,7 @@ import { BeneficiaryCaseCard } from '../components/cases/BeneficiaryCaseCard';
 import { PledgeDialog } from '../components/cases/PledgeDialog';
 import { useI18n } from '../i18n/I18nContext';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { fetchPublicCampaignsSafe } from '../lib/campaign-client';
+import { getDonationCases } from '../services/campaignService';
 import { INITIAL_VERIFIED_CASES } from '../data/cases';
 import {
   ALGERIA_WILAYAS,
@@ -36,9 +36,10 @@ export function DiscoverPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCase, setSelectedCase] = useState<PublicBeneficiaryCase | null>(null);
 
+  // Fetch all active verified cases so donors can filter by category, wilaya, or urgency
   useEffect(() => {
     let active = true;
-    fetchPublicCampaignsSafe({ supabaseClient })
+    getDonationCases(supabaseClient)
       .then((data) => {
         if (active) {
           setCases(data.cases);

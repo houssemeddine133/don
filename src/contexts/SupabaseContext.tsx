@@ -65,6 +65,7 @@ function replaceCleanBrowserUrl(): void {
   }
 }
 
+// Provides the shared Supabase client, current session, and password-recovery state to the app.
 export function SupabaseProvider({ children }: { children: React.ReactNode }) {
   const isConfigured = isSupabaseConfigured();
   const [session, setSession] = useState<Session | null>(null);
@@ -93,6 +94,7 @@ export function SupabaseProvider({ children }: { children: React.ReactNode }) {
     const client = supabase;
     let mounted = true;
 
+    // Listen for Supabase Auth changes (sign in, sign out, password recovery mode)
     const {
       data: { subscription },
     } = client.auth.onAuthStateChange((event, nextSession) => {

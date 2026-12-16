@@ -10,6 +10,10 @@ import { Textarea } from '../components/ui/textarea';
 import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../contexts/AuthContext';
 import {
+  submitAssistanceRequest,
+  uploadSupportingDocument,
+} from '../services/assistanceService';
+import {
   ALGERIA_WILAYAS,
   ALLOWED_CATEGORIES,
   SUPPORTED_COUNTRIES,
@@ -24,15 +28,6 @@ import {
 } from '../lib/validation';
 import { formatDzd } from '../lib/utils';
 import type { CaseCategory, PayoutMethod } from '../types/database';
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Failed to read file'));
-    reader.readAsDataURL(file);
-  });
-}
 
 export function RequestAssistancePage() {
   const { t, locale } = useI18n();
@@ -69,6 +64,7 @@ export function RequestAssistancePage() {
   const [submitting, setSubmitting] = useState(false);
   const [ticket, setTicket] = useState<string | null>(null);
 
+  // Validate and upload the applicant's supporting document privately
   const handleDocUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -87,29 +83,13 @@ export function RequestAssistancePage() {
 
     setUploadingDoc(true);
     try {
-      const base64Data = await readFileAsBase64(file);
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers.Authorization = `Bearer ${token}`;
-
-      const res = await fetch('/api/uploads', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          scope: 'private_doc',
-          mimeType: file.type,
-          base64Data,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setSubmitError(data.error || 'Document upload failed.');
+      const result = await uploadSupportingDocument(file, 'private_doc', token);
+      if (!result.ok || !result.filename) {
+        setSubmitError(result.error || 'Document upload failed.');
         e.target.value = '';
         return;
       }
-      setDocumentFilename(data.filename);
-    } catch {
-      setSubmitError('Unable to upload document.');
-      e.target.value = '';
+      setDocumentFilename(result.filename);
     } finally {
       setUploadingDoc(false);
     }
@@ -214,32 +194,20 @@ export function RequestAssistancePage() {
     setSubmitting(true);
 
     try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
-
-      const res = await fetch('/api/assistance-requests', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        if (data.errors) setErrors(data.errors);
-        setSubmitError(data.error || 'Unable to submit request.');
+      const result = await submitAssistanceRequest(payload, token);
+      if (!result.ok || !result.referenceTicket) {
+        if (result.errors) setErrors(result.errors);
+        setSubmitError(result.error || 'Unable to submit request.');
         return;
       }
 
-      setTicket(data.referenceTicket);
+      setTicket(result.referenceTicket);
       setStep(1);
       setCity('');
       setRequestedAmountDzd('');
       setSituationSummary('');
       setPayoutAccountNumber('');
       setDocumentFilename(null);
-    } catch {
-      setSubmitError('Network error while submitting request.');
     } finally {
       setSubmitting(false);
     }

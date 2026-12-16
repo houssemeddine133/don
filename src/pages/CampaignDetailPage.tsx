@@ -29,8 +29,11 @@ import { ShareButtons } from '../components/cases/ShareButtons';
 import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { fetchWithTimeout, parseJsonSafely } from '../lib/auth-client';
-import { fetchCampaignDetailSafe, type PublicDonationEntry } from '../lib/campaign-client';
+import {
+  getCampaignDetails,
+  submitCampaignReport,
+} from '../services/campaignService';
+import type { PublicDonationEntry } from '../lib/campaign-client';
 import { formatDzd } from '../lib/utils';
 import type { PublicBeneficiaryCase } from '../types/database';
 
@@ -59,6 +62,7 @@ export function CampaignDetailPage() {
   const [reportSuccess, setReportSuccess] = useState(false);
   const [reporting, setReporting] = useState(false);
 
+  // Fetch campaign details and recent donor entries
   useEffect(() => {
     let active = true;
 
@@ -68,7 +72,7 @@ export function CampaignDetailPage() {
     setLoadError(null);
     setImgError(false);
 
-    fetchCampaignDetailSafe(id, { token, supabaseClient })
+    getCampaignDetails(id, { token, supabaseClient })
       .then((outcome) => {
         if (!active) return;
         if (outcome.kind === 'ok') {
@@ -110,30 +114,21 @@ export function CampaignDetailPage() {
     setReportError(null);
     setReporting(true);
     try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-      };
-      if (token) headers.Authorization = `Bearer ${token}`;
-      const res = await fetchWithTimeout('/api/reports', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
+      const result = await submitCampaignReport(
+        {
           campaignId: campaign.id,
           reason: reportReason,
           details: reportDetails,
           reporterEmail: reportEmail,
-        }),
-      });
-      const parsed = await parseJsonSafely<{ error?: string }>(res);
-      if (!res.ok) {
-        setReportError(parsed.data?.error || parsed.nonJsonError || 'Unable to submit report.');
+        },
+        token
+      );
+      if (!result.ok) {
+        setReportError(result.error || 'Unable to submit report.');
         return;
       }
       setReportSuccess(true);
       setReportDetails('');
-    } catch {
-      setReportError('Network error submitting report.');
     } finally {
       setReporting(false);
     }
@@ -498,7 +493,7 @@ export function CampaignDetailPage() {
         onClose={() => setPledgeTarget(null)}
         onPledgeSuccess={(updated) => {
           setCampaign((prev) => (prev ? { ...prev, ...updated } : updated));
-          fetchCampaignDetailSafe(id, { token, supabaseClient }).then((outcome) => {
+          getCampaignDetails(id, { token, supabaseClient }).then((outcome) => {
             if (outcome.kind === 'ok') {
               setDonations(outcome.donations);
             }

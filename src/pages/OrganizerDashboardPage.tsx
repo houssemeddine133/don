@@ -17,6 +17,13 @@ import { NotificationsPanel, ProfileEditorCard } from '../components/dashboard/A
 import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../contexts/AuthContext';
 import {
+  createOrganizerCampaign,
+  getDashboardSummary,
+  markNotificationAsRead,
+  postCampaignProgressUpdate,
+  uploadSupportingDocument,
+} from '../services/assistanceService';
+import {
   ALGERIA_WILAYAS,
   ALLOWED_CATEGORIES,
   ALLOWED_DONATION_TYPES,
@@ -35,15 +42,6 @@ import type {
   NotificationRecord,
   PublicBeneficiaryCase,
 } from '../types/database';
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Failed to read file'));
-    reader.readAsDataURL(file);
-  });
-}
 
 export function OrganizerDashboardPage() {
   const { t, locale } = useI18n();
@@ -82,13 +80,17 @@ export function OrganizerDashboardPage() {
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [postingUpdate, setPostingUpdate] = useState(false);
 
+  // Load organizer campaigns, contributions, and notifications
   const loadSummary = useCallback(() => {
     if (!token || user?.role !== 'organizer') return;
     setLoading(true);
-    fetch('/api/dashboard/summary', {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((res) => (res.ok ? res.json() : null))
+    getDashboardSummary<{
+      role?: string;
+      organizerApproved?: boolean;
+      campaigns?: PublicBeneficiaryCase[];
+      contributions?: DonationPledgeRecord[];
+      notifications?: NotificationRecord[];
+    }>(token)
       .then((data) => {
         if (data?.role === 'organizer') {
           setOrganizerApproved(Boolean(data.organizerApproved));
@@ -125,26 +127,14 @@ export function OrganizerDashboardPage() {
 
     setUploading(true);
     try {
-      const base64Data = await readFileAsBase64(file);
-      const res = await fetch('/api/uploads', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ scope, mimeType: file.type, base64Data }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setSubmitError(data.error || 'File upload failed.');
+      const result = await uploadSupportingDocument(file, scope, token);
+      if (!result.ok) {
+        setSubmitError(result.error || 'File upload failed.');
         e.target.value = '';
         return;
       }
-      if (scope === 'public_image') setImageUrl(data.url);
-      else setDocumentFilename(data.filename);
-    } catch {
-      setSubmitError('Network error uploading file.');
-      e.target.value = '';
+      if (scope === 'public_image' && result.url) setImageUrl(result.url);
+      else if (result.filename) setDocumentFilename(result.filename);
     } finally {
       setUploading(false);
     }
@@ -180,31 +170,21 @@ export function OrganizerDashboardPage() {
     setSubmitting(true);
 
     try {
-      const res = await fetch('/api/organizer/campaigns', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        if (data.errors) setErrors(data.errors);
-        setSubmitError(data.error || 'Unable to submit campaign.');
+      const result = await createOrganizerCampaign(payload, token);
+      if (!result.ok || !result.campaign) {
+        if (result.errors) setErrors(result.errors);
+        setSubmitError(result.error || 'Unable to submit campaign.');
         return;
       }
 
       setSubmitMessage(
-        `${data.campaign.publicCode} submitted · Preliminary trust score: ${data.preliminary.score}/100.`
+        `${result.campaign.publicCode} submitted · Preliminary trust score: ${result.preliminaryScore ?? 0}/100.`
       );
       setTitle('');
       setSummary('');
       setImageUrl('');
       setDocumentFilename(null);
       loadSummary();
-    } catch {
-      setSubmitError('Network error submitting campaign.');
     } finally {
       setSubmitting(false);
     }
@@ -216,22 +196,18 @@ export function OrganizerDashboardPage() {
     setUpdateError(null);
     setPostingUpdate(true);
     try {
-      const res = await fetch(`/api/organizer/campaigns/${updateTarget.id}/updates`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
+      const result = await postCampaignProgressUpdate(
+        updateTarget.id,
+        {
           title: updateTitle,
           body: updateBody,
           amountSpentDzd: Number(updateSpent) || 0,
           documentName: updateDocName.trim() || null,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setUpdateError(data.error || 'Unable to post update.');
+        },
+        token
+      );
+      if (!result.ok) {
+        setUpdateError(result.error || 'Unable to post update.');
         return;
       }
       setUpdateTarget(null);
@@ -240,8 +216,6 @@ export function OrganizerDashboardPage() {
       setUpdateSpent('0');
       setUpdateDocName('');
       loadSummary();
-    } catch {
-      setUpdateError('Network error posting update.');
     } finally {
       setPostingUpdate(false);
     }
@@ -249,10 +223,7 @@ export function OrganizerDashboardPage() {
 
   const handleMarkRead = async (id: string) => {
     if (!token) return;
-    await fetch(`/api/notifications/${id}/read`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    await markNotificationAsRead(id, token);
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
   };
 

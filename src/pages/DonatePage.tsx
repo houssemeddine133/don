@@ -22,8 +22,12 @@ import { SimulatedCibCheckout } from '../components/cases/SimulatedCibCheckout';
 import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { fetchWithTimeout, parseJsonSafely } from '../lib/auth-client';
-import { fetchCampaignDetailSafe } from '../lib/campaign-client';
+import {
+  createDonationPledge,
+  getCampaignDetails,
+  getGatewayPaymentFlags,
+  getPaymentGateways,
+} from '../services/campaignService';
 import { DEMO_PAYMENT_NOTICE, FICTIONAL_CIB_TEST_PROFILES } from '../lib/demo-cib';
 import { isStaffRole } from '../lib/admin-rbac';
 import { formatDzd } from '../lib/utils';
@@ -65,6 +69,7 @@ export function DonatePage() {
   const [providerMessage, setProviderMessage] = useState<string | null>(null);
   const [demoNotice, setDemoNotice] = useState<string | null>(null);
 
+  // Load the campaign details and available Algerian payment gateways
   useEffect(() => {
     let active = true;
 
@@ -78,7 +83,7 @@ export function DonatePage() {
     setProviderMessage(null);
     setDemoNotice(null);
 
-    fetchCampaignDetailSafe(id, { token, supabaseClient })
+    getCampaignDetails(id, { token, supabaseClient })
       .then((outcome) => {
         if (!active) return;
         if (outcome.kind === 'ok') {
@@ -102,28 +107,24 @@ export function DonatePage() {
         if (active) setLoading(false);
       });
 
-    fetch('/api/payment-gateways', { credentials: 'include' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (active && data?.gateways) setGateways(data.gateways);
-      })
-      .catch(() => {});
+    getPaymentGateways().then((list) => {
+      if (active && list.length > 0) setGateways(list);
+    });
 
     return () => {
       active = false;
     };
   }, [id, token, supabaseClient, reloadNonce]);
 
-  const selectedGateway = gateways.find((g) => g.method === paymentMethod);
-  const isDemoGateway =
-    selectedGateway?.mode === 'demo_mode' ||
-    (!selectedGateway && paymentMethod === 'cib');
-  const requiresMerchantConfig =
-    paymentMethod !== 'pledge_intent' && selectedGateway?.mode === 'configuration_required';
+  const { selectedGateway, isDemoGateway, requiresMerchantConfig } = getGatewayPaymentFlags(
+    gateways,
+    paymentMethod
+  );
 
   const canDonate =
     user && (user.role === 'donor' || user.role === 'organizer' || isStaffRole(user.role));
 
+  // Send the donation amount and payment method to the backend to create a receipt
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!campaign || !user || inactiveStatus) return;
@@ -137,18 +138,8 @@ export function DonatePage() {
     setSubmitting(true);
     setError(null);
     try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-      };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
-
-      const res = await fetchWithTimeout('/api/pledges', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
+      const result = await createDonationPledge(
+        {
           caseId: campaign.id,
           amountDzd: numericAmount,
           pledgeKind,
@@ -156,27 +147,21 @@ export function DonatePage() {
           demoProfileId: paymentMethod === 'cib' ? demoProfileId : undefined,
           isAnonymous,
           message: message.trim() || null,
-        }),
-      });
-      const parsed = await parseJsonSafely<{
-        pledge?: DonationPledgeRecord;
-        updatedCase?: PublicBeneficiaryCase;
-        paymentIntent?: { providerMessage?: string; demoNotice?: string };
-        error?: string;
-      }>(res);
-      const data = parsed.data;
-      if (!res.ok || !data?.pledge) {
-        setError(data?.error || parsed.nonJsonError || 'Unable to record contribution.');
+        },
+        token
+      );
+
+      if (!result.ok || !result.pledge) {
+        setError(result.error || 'Unable to record contribution.');
         return;
       }
-      setReceipt(data.pledge);
-      setProviderMessage(data.paymentIntent?.providerMessage || null);
-      setDemoNotice(data.paymentIntent?.demoNotice || null);
-      if (data.updatedCase) {
-        setCampaign(data.updatedCase);
+
+      setReceipt(result.pledge);
+      setProviderMessage(result.providerMessage || null);
+      setDemoNotice(result.demoNotice || null);
+      if (result.updatedCase) {
+        setCampaign(result.updatedCase);
       }
-    } catch {
-      setError('Network error while recording donation.');
     } finally {
       setSubmitting(false);
     }

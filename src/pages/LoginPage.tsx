@@ -9,7 +9,12 @@ import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { isStaffRole } from '../lib/admin-rbac';
-import { extractUrlAuthError, hasAuthCallbackParams, parseJsonSafely } from '../lib/auth-client';
+import { extractUrlAuthError, hasAuthCallbackParams } from '../lib/auth-client';
+import {
+  claimOwnerAccount,
+  fetchOwnerSetupStatus,
+  type OwnerSetupStatus,
+} from '../services/authService';
 import { validateLoginForm, type ValidationErrors } from '../lib/validation';
 import type { UserRole } from '../types/database';
 
@@ -18,13 +23,6 @@ function roleDashboardPath(role: UserRole): string {
   if (role === 'organizer') return '/dashboard/organizer';
   if (role === 'beneficiary') return '/dashboard/beneficiary';
   return '/dashboard/donor';
-}
-
-interface OwnerSetupStatus {
-  supabaseConfigured: boolean;
-  ownerClaimed: boolean;
-  requiresSetupPasscode: boolean;
-  ownerEmailHint?: string;
 }
 
 export function LoginPage() {
@@ -78,18 +76,14 @@ export function LoginPage() {
   }, [authUrlError, authUrlErrorPath, isSessionRestoring, location.hash, location.pathname, location.search, t, user]);
 
   useEffect(() => {
-    fetch('/api/auth/owner-setup-status')
-      .then((res) => (res.ok ? parseJsonSafely<OwnerSetupStatus>(res) : null))
-      .then((parsed) => {
-        const data = parsed?.data;
-        if (data && typeof data.supabaseConfigured === 'boolean') {
-          setOwnerStatus(data);
-          if (data.ownerEmailHint) {
-            setOwnerEmail(data.ownerEmailHint);
-          }
+    fetchOwnerSetupStatus().then((data) => {
+      if (data) {
+        setOwnerStatus(data);
+        if (data.ownerEmailHint) {
+          setOwnerEmail(data.ownerEmailHint);
         }
-      })
-      .catch(() => {});
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -150,32 +144,20 @@ export function LoginPage() {
     setOwnerError(null);
     setClaimingOwner(true);
     try {
-      const res = await fetch('/api/auth/owner-setup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: ownerEmail.trim(),
-          fullName: ownerFullName.trim(),
-          password: ownerPassword,
-          setupPasscode: ownerPasscode || undefined,
-        }),
+      const result = await claimOwnerAccount({
+        email: ownerEmail.trim(),
+        fullName: ownerFullName.trim(),
+        password: ownerPassword,
+        setupPasscode: ownerPasscode || undefined,
       });
-      const parsed = await parseJsonSafely<{
-        token?: string;
-        user?: NonNullable<typeof user>;
-        error?: string;
-      }>(res);
-      const data = parsed.data;
-      if (!res.ok || parsed.nonJsonError) {
-        setOwnerError(data?.error || parsed.nonJsonError || t('ownerSetup.claimFailed'));
+      if (!result.ok) {
+        setOwnerError(result.error || t('ownerSetup.claimFailed'));
         return;
       }
-      if (data?.token && data?.user) {
-        setSessionDirect(data.token, data.user);
+      if (result.token && result.user) {
+        setSessionDirect(result.token, result.user);
         navigate('/dashboard/admin');
       }
-    } catch {
-      setOwnerError(t('ownerSetup.claimFailed'));
     } finally {
       setClaimingOwner(false);
     }

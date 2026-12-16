@@ -6,6 +6,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { NotificationsPanel, ProfileEditorCard } from '../components/dashboard/AccountPanels';
 import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../contexts/AuthContext';
+import {
+  getDashboardSummary,
+  markNotificationAsRead,
+} from '../services/assistanceService';
 import { formatDzd } from '../lib/utils';
 import type {
   AssistanceRequestRecord,
@@ -45,13 +49,16 @@ export function BeneficiaryDashboardPage() {
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
   const [loading, setLoading] = useState(false);
 
+  // Load beneficiary assistance requests, payout transfers, and notifications
   useEffect(() => {
     if (!token || user?.role !== 'beneficiary') return;
     setLoading(true);
-    fetch('/api/dashboard/summary', {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((res) => (res.ok ? res.json() : null))
+    getDashboardSummary<{
+      role?: string;
+      requests?: AssistanceRequestRecord[];
+      transfers?: BeneficiaryTransferRecord[];
+      notifications?: NotificationRecord[];
+    }>(token)
       .then((data) => {
         if (data?.role === 'beneficiary') {
           setRequests(data.requests || []);
@@ -64,10 +71,7 @@ export function BeneficiaryDashboardPage() {
 
   const handleMarkRead = async (id: string) => {
     if (!token) return;
-    await fetch(`/api/notifications/${id}/read`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    await markNotificationAsRead(id, token);
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
   };
 

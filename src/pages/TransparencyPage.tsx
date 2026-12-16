@@ -4,7 +4,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { TransparencyImpactSection } from '../components/home/TransparencyImpactSection';
 import { useI18n } from '../i18n/I18nContext';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { fetchTransparencySafe, type TransparencyPayload } from '../lib/campaign-client';
+import {
+  computeStatsFromCases,
+  getTransparencyLedger,
+  type TransparencyPayload,
+} from '../services/campaignService';
 import { INITIAL_VERIFIED_CASES } from '../data/cases';
 import { formatDzd } from '../lib/utils';
 
@@ -13,9 +17,10 @@ export function TransparencyPage() {
   const { client: supabaseClient } = useSupabase();
   const [data, setData] = useState<TransparencyPayload | null>(null);
 
+  // Load public ledger statistics, expense updates, recent donations, and audit entries
   useEffect(() => {
     let active = true;
-    fetchTransparencySafe({ supabaseClient })
+    getTransparencyLedger(supabaseClient)
       .then((payload) => {
         if (active && payload) setData(payload);
       })
@@ -26,14 +31,7 @@ export function TransparencyPage() {
   }, [supabaseClient]);
 
   const campaigns = data?.campaigns || INITIAL_VERIFIED_CASES;
-  const stats = data?.stats || {
-    totalCollectedDzd: campaigns.reduce((s, c) => s + c.pledgedAmountDzd, 0),
-    totalDistributedDzd: 0,
-    verifiedCampaignsCount: campaigns.filter((c) => c.status === 'verified' || c.status === 'funded').length,
-    completedCampaignsCount: campaigns.filter((c) => c.status === 'funded').length,
-    beneficiariesHelpedCount: campaigns.reduce((s, c) => s + c.beneficiariesHelped, 0),
-    totalDonorsCount: 0,
-  };
+  const stats = data?.stats || computeStatsFromCases(campaigns);
 
   return (
     <div>

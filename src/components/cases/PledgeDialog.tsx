@@ -16,7 +16,11 @@ import { Textarea } from '../ui/textarea';
 import { SimulatedCibCheckout } from './SimulatedCibCheckout';
 import { useI18n } from '../../i18n/I18nContext';
 import { useAuth } from '../../contexts/AuthContext';
-import { fetchWithTimeout, parseJsonSafely } from '../../lib/auth-client';
+import {
+  createDonationPledge,
+  getGatewayPaymentFlags,
+  getPaymentGateways,
+} from '../../services/campaignService';
 import { DEMO_PAYMENT_NOTICE, FICTIONAL_CIB_TEST_PROFILES } from '../../lib/demo-cib';
 import { isStaffRole } from '../../lib/admin-rbac';
 import { formatDzd } from '../../lib/utils';
@@ -55,12 +59,9 @@ export function PledgeDialog({ selectedCase, onClose, onPledgeSuccess }: PledgeD
   useEffect(() => {
     if (!selectedCase) return;
     setPledgeKind(selectedCase.donationType === 'sadaqah' ? 'sadaqah' : 'zakat');
-    fetch('/api/payment-gateways')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.gateways) setGateways(data.gateways);
-      })
-      .catch(() => {});
+    getPaymentGateways().then((list) => {
+      if (list.length > 0) setGateways(list);
+    });
   }, [selectedCase]);
 
   const handleClose = () => {
@@ -72,13 +73,12 @@ export function PledgeDialog({ selectedCase, onClose, onPledgeSuccess }: PledgeD
     onClose();
   };
 
-  const selectedGateway = gateways.find((g) => g.method === paymentMethod);
-  const isDemoGateway =
-    selectedGateway?.mode === 'demo_mode' ||
-    (!selectedGateway && paymentMethod === 'cib');
-  const requiresMerchantConfig =
-    paymentMethod !== 'pledge_intent' && selectedGateway?.mode === 'configuration_required';
+  const { selectedGateway, isDemoGateway, requiresMerchantConfig } = getGatewayPaymentFlags(
+    gateways,
+    paymentMethod
+  );
 
+  // Submit the quick donation pledge and show the generated receipt
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!selectedCase || !user) return;
@@ -92,18 +92,8 @@ export function PledgeDialog({ selectedCase, onClose, onPledgeSuccess }: PledgeD
     setSubmitting(true);
     setError(null);
     try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-      };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
-
-      const res = await fetchWithTimeout('/api/pledges', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
+      const result = await createDonationPledge(
+        {
           caseId: selectedCase.id,
           amountDzd: numericAmount,
           pledgeKind,
@@ -111,25 +101,18 @@ export function PledgeDialog({ selectedCase, onClose, onPledgeSuccess }: PledgeD
           demoProfileId: paymentMethod === 'cib' ? demoProfileId : undefined,
           isAnonymous,
           message: message.trim() || null,
-        }),
-      });
-      const parsed = await parseJsonSafely<{
-        pledge?: DonationPledgeRecord;
-        updatedCase?: PublicBeneficiaryCase;
-        paymentIntent?: { providerMessage?: string; demoNotice?: string };
-        error?: string;
-      }>(res);
-      const data = parsed.data;
-      if (!res.ok || !data?.pledge || !data?.updatedCase) {
-        setError(data?.error || parsed.nonJsonError || 'Unable to record contribution.');
+        },
+        token
+      );
+
+      if (!result.ok || !result.pledge || !result.updatedCase) {
+        setError(result.error || 'Unable to record contribution.');
         return;
       }
-      setReceipt(data.pledge);
-      setProviderMessage(data.paymentIntent?.providerMessage || null);
-      setDemoNotice(data.paymentIntent?.demoNotice || null);
-      onPledgeSuccess(data.updatedCase);
-    } catch {
-      setError('Network error while recording contribution.');
+      setReceipt(result.pledge);
+      setProviderMessage(result.providerMessage || null);
+      setDemoNotice(result.demoNotice || null);
+      onPledgeSuccess(result.updatedCase);
     } finally {
       setSubmitting(false);
     }

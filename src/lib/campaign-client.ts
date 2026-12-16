@@ -59,7 +59,7 @@ export interface TransparencyPayload {
   }>;
 }
 
-function computeStatsFromCases(cases: readonly PublicBeneficiaryCase[]): PlatformImpactStats {
+export function computeStatsFromCases(cases: readonly PublicBeneficiaryCase[]): PlatformImpactStats {
   return {
     totalCollectedDzd: cases.reduce((sum, c) => sum + c.pledgedAmountDzd, 0),
     totalDistributedDzd: 0,

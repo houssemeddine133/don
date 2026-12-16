@@ -28,6 +28,7 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { AuthCallbackPage } from './pages/AuthCallbackPage';
 
+// Automatically sends the user to the password-reset form if they clicked a recovery email link.
 function PasswordRecoveryRedirector() {
   const { isInitializing, isPasswordRecovery } = useSupabase();
   const location = useLocation();
@@ -42,6 +43,7 @@ function PasswordRecoveryRedirector() {
   return null;
 }
 
+// Main application shell: wraps global providers (theme, translations, Supabase, auth) and URL routes.
 export default function App() {
   return (
     <ThemeProvider>
@@ -55,6 +57,7 @@ export default function App() {
                 <SiteHeader />
                 <main className="flex-1">
                   <Routes>
+                    {/* Public humanitarian & information pages */}
                     <Route path="/" element={<HomePage />} />
                     <Route path="/discover" element={<DiscoverPage />} />
                     <Route path="/campaigns" element={<Navigate to="/discover" replace />} />
