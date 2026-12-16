@@ -82,7 +82,7 @@ export function ChangePasswordCard({ onSuccess }: ChangePasswordCardProps) {
   return (
     <Card className="max-w-2xl">
       <CardHeader>
-        <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-[#065F46] dark:text-emerald-400">
+        <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-[#176B45] dark:text-[#48B884]">
           <KeyRound className="h-4 w-4" />
           <span>{t('auth.changePasswordEyebrow')}</span>
         </div>
@@ -92,7 +92,7 @@ export function ChangePasswordCard({ onSuccess }: ChangePasswordCardProps) {
 
       <CardContent className="space-y-5">
         {user?.email && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-[#065F46] dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#C7E5D3] bg-[#E8F5ED]/70 px-3.5 py-2.5 text-xs text-[#176B45] dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-[#48B884]">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <ShieldCheck className="h-4 w-4 shrink-0" />
               {t('auth.recoveringAccountFor')}{' '}
@@ -102,7 +102,7 @@ export function ChangePasswordCard({ onSuccess }: ChangePasswordCardProps) {
             </span>
             <Link
               to="/forgot-password"
-              className="font-semibold underline underline-offset-4 hover:text-[#047857] dark:hover:text-emerald-200"
+              className="font-semibold underline underline-offset-4 hover:text-[#125637] dark:hover:text-emerald-200"
             >
               {t('auth.forgotPasswordLink')}
             </Link>
@@ -124,7 +124,7 @@ export function ChangePasswordCard({ onSuccess }: ChangePasswordCardProps) {
           <div
             role="status"
             data-testid="change-password-success"
-            className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-medium text-[#065F46] dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
+            className="flex items-start gap-2.5 rounded-lg border border-[#C7E5D3] bg-[#E8F5ED] p-3.5 text-xs font-medium text-[#176B45] dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-[#48B884]"
           >
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
             <p className="leading-relaxed">{successMessage}</p>
@@ -162,7 +162,7 @@ export function ChangePasswordCard({ onSuccess }: ChangePasswordCardProps) {
                 type="button"
                 onClick={() => setShowCurrent((prev) => !prev)}
                 aria-label={showCurrent ? t('auth.hidePassword') : t('auth.showPassword')}
-                className="absolute inset-y-0 end-0 flex items-center px-3 text-[#52525B] hover:text-[#18181B] dark:text-stone-400 dark:hover:text-stone-100"
+                className="absolute inset-y-0 end-0 flex items-center px-3 text-[#526058] hover:text-[#202A25] dark:text-[#B4C4BA] dark:hover:text-stone-100"
               >
                 {showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -189,7 +189,7 @@ export function ChangePasswordCard({ onSuccess }: ChangePasswordCardProps) {
                 type="button"
                 onClick={() => setShowNew((prev) => !prev)}
                 aria-label={showNew ? t('auth.hidePassword') : t('auth.showPassword')}
-                className="absolute inset-y-0 end-0 flex items-center px-3 text-[#52525B] hover:text-[#18181B] dark:text-stone-400 dark:hover:text-stone-100"
+                className="absolute inset-y-0 end-0 flex items-center px-3 text-[#526058] hover:text-[#202A25] dark:text-[#B4C4BA] dark:hover:text-stone-100"
               >
                 {showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -201,13 +201,13 @@ export function ChangePasswordCard({ onSuccess }: ChangePasswordCardProps) {
             {newPassword.length > 0 && (
               <div className="space-y-1 pt-1">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#52525B] dark:text-stone-400">
+                  <span className="text-[#526058] dark:text-[#B4C4BA]">
                     {t('auth.passwordStrengthLabel')}
                   </span>
                   <span
                     className={`font-semibold ${
                       strength.level === 'strong'
-                        ? 'text-[#065F46] dark:text-emerald-400'
+                        ? 'text-[#176B45] dark:text-[#48B884]'
                         : strength.level === 'fair'
                           ? 'text-amber-700 dark:text-amber-400'
                           : 'text-[#991B1B] dark:text-red-400'
@@ -227,7 +227,7 @@ export function ChangePasswordCard({ onSuccess }: ChangePasswordCardProps) {
                         ? 'bg-[#991B1B]'
                         : strength.level === 'fair'
                           ? 'bg-amber-500'
-                          : 'bg-[#065F46]'
+                          : 'bg-[#176B45]'
                     }`}
                   />
                   <div
@@ -235,21 +235,21 @@ export function ChangePasswordCard({ onSuccess }: ChangePasswordCardProps) {
                       strength.level === 'fair'
                         ? 'bg-amber-500'
                         : strength.level === 'strong'
-                          ? 'bg-[#065F46]'
-                          : 'bg-[#E4E4E7] dark:bg-stone-700'
+                          ? 'bg-[#176B45]'
+                          : 'bg-[#DCE5DF] dark:bg-stone-700'
                     }`}
                   />
                   <div
                     className={`h-1.5 rounded-full ${
                       strength.level === 'strong'
-                        ? 'bg-[#065F46]'
-                        : 'bg-[#E4E4E7] dark:bg-stone-700'
+                        ? 'bg-[#176B45]'
+                        : 'bg-[#DCE5DF] dark:bg-stone-700'
                     }`}
                   />
                 </div>
               </div>
             )}
-            <p className="text-xs text-[#52525B] dark:text-stone-400">{t('auth.passwordHint')}</p>
+            <p className="text-xs text-[#526058] dark:text-[#B4C4BA]">{t('auth.passwordHint')}</p>
           </div>
 
           <div className="space-y-1.5">
@@ -269,7 +269,7 @@ export function ChangePasswordCard({ onSuccess }: ChangePasswordCardProps) {
                 type="button"
                 onClick={() => setShowConfirm((prev) => !prev)}
                 aria-label={showConfirm ? t('auth.hidePassword') : t('auth.showPassword')}
-                className="absolute inset-y-0 end-0 flex items-center px-3 text-[#52525B] hover:text-[#18181B] dark:text-stone-400 dark:hover:text-stone-100"
+                className="absolute inset-y-0 end-0 flex items-center px-3 text-[#526058] hover:text-[#202A25] dark:text-[#B4C4BA] dark:hover:text-stone-100"
               >
                 {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>

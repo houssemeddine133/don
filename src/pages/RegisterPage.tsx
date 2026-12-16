@@ -102,7 +102,7 @@ export function RegisterPage() {
     <div className="mx-auto max-w-xl px-4 py-12 sm:px-6 lg:py-16">
       <Card>
         <CardHeader>
-          <h1 className="font-display text-2xl font-semibold leading-snug tracking-tight text-[#1C1917] dark:text-stone-100">
+          <h1 className="font-display text-2xl font-semibold leading-snug tracking-tight text-[#202A25] dark:text-[#F2F6F3]">
             {t('auth.registerTitle')}
           </h1>
           <CardDescription>{t('auth.registerSubtitle')}</CardDescription>
@@ -235,11 +235,11 @@ export function RegisterPage() {
                 type="checkbox"
                 checked={acceptedPrivacy}
                 onChange={(e) => setAcceptedPrivacy(e.target.checked)}
-                className="mt-1 h-4 w-4 rounded border-[#D6CFC3] text-[#065F46] focus:ring-[#065F46]"
+                className="mt-1 h-4 w-4 rounded border-[#DCE5DF] text-[#176B45] focus:ring-[#176B45]"
               />
               <Label
                 htmlFor="reg-privacy"
-                className="text-xs leading-relaxed text-[#57534E] dark:text-stone-400"
+                className="text-xs leading-relaxed text-[#526058] dark:text-[#B4C4BA]"
               >
                 {t('auth.privacyConsent')}
               </Label>
@@ -254,7 +254,7 @@ export function RegisterPage() {
               <div
                 role="status"
                 data-testid="register-confirmation-alert"
-                className="flex flex-col gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-sm font-medium text-[#065F46] dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
+                className="flex flex-col gap-2 rounded-lg border border-[#C7E5D3] bg-[#E8F5ED] px-3.5 py-3 text-sm font-medium text-[#176B45] dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-[#48B884]"
               >
                 <div className="flex items-start gap-2.5">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
@@ -262,7 +262,7 @@ export function RegisterPage() {
                 </div>
                 <Link
                   to="/login"
-                  className="self-start text-xs font-semibold underline hover:text-[#047857] dark:hover:text-emerald-200"
+                  className="self-start text-xs font-semibold underline hover:text-[#125637] dark:hover:text-emerald-200"
                 >
                   {t('auth.loginLink')}
                 </Link>
@@ -284,11 +284,11 @@ export function RegisterPage() {
               {busy ? t('auth.registeringBtn') : t('auth.registerBtn')}
             </Button>
 
-            <p className="pt-2 text-center text-sm text-[#57534E] dark:text-stone-400">
+            <p className="pt-2 text-center text-sm text-[#526058] dark:text-[#B4C4BA]">
               {t('auth.haveAccount')}{' '}
               <Link
                 to="/login"
-                className="font-semibold text-[#065F46] hover:underline dark:text-emerald-400"
+                className="font-semibold text-[#176B45] hover:underline dark:text-[#48B884]"
               >
                 {t('auth.loginLink')}
               </Link>

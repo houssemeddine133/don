@@ -1244,11 +1244,17 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
         ? (body.payoutMethod as PayoutMethod)
         : undefined;
 
+    const country = body.country !== undefined ? String(body.country).trim() : undefined;
+    const city = body.city !== undefined ? String(body.city).trim() : undefined;
+    const rawWilaya = String(body.wilaya || '').trim();
+
     const payload = {
       applicantFullName:
         body.applicantFullName !== undefined ? String(body.applicantFullName).trim() : undefined,
       category: body.category,
-      wilaya: String(body.wilaya || ''),
+      country,
+      wilaya: rawWilaya || (country && country !== 'Algeria' ? country : ''),
+      city,
       requestedAmountDzd: Number(body.requestedAmountDzd),
       householdSize: Number(body.householdSize),
       situationSummary: String(body.situationSummary || ''),
@@ -1269,6 +1275,15 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
       return;
     }
 
+    const formattedLocation =
+      country && country !== 'Algeria'
+        ? city
+          ? `${country} — ${city}`.slice(0, 120)
+          : (payload.wilaya || country).slice(0, 120)
+        : city
+          ? `${payload.wilaya} — ${city}`.slice(0, 120)
+          : payload.wilaya;
+
     const ticket = `REQ-2026-${String(getAssistanceRequestCount() + 101).padStart(3, '0')}`;
     const recordId = crypto.randomUUID();
 
@@ -1280,7 +1295,7 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
         applicant_full_name: payload.applicantFullName || null,
         reference_ticket: ticket,
         category: payload.category,
-        wilaya: payload.wilaya,
+        wilaya: formattedLocation,
         requested_amount_dzd: payload.requestedAmountDzd,
         household_size: payload.householdSize,
         situation_summary: payload.situationSummary.trim(),
@@ -1307,7 +1322,7 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
       beneficiaryUserId: session?.userId || null,
       applicantFullName: payload.applicantFullName || null,
       category: payload.category,
-      wilaya: payload.wilaya,
+      wilaya: formattedLocation,
       requestedAmountDzd: payload.requestedAmountDzd,
       householdSize: payload.householdSize,
       situationSummary: payload.situationSummary,
@@ -1324,7 +1339,7 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
       addNotification({
         userId: session.userId,
         title: `Request ${ticket} Received`,
-        body: `Your confidential assistance request for ${payload.wilaya} has been queued for verification.`,
+        body: `Your confidential assistance request for ${formattedLocation} has been queued for verification.`,
         kind: 'verification',
       });
     }
@@ -1333,7 +1348,7 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
       actorEmail: session?.email || 'confidential-intake',
       action: 'ASSISTANCE_REQUEST_SUBMITTED',
       entityType: 'assistance_request',
-      summary: `Confidential assistance request ${ticket} queued from ${payload.wilaya}.`,
+      summary: `Confidential assistance request ${ticket} queued from ${formattedLocation}.`,
     });
 
     res.status(201).json({
@@ -2858,7 +2873,10 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
               amountDzd: Number(row.amount_dzd || 0),
               pledgeKind: (row.pledge_kind as PledgeKind) || 'zakat',
               paymentMethod: (row.payment_method as PaymentMethod) || 'pledge_intent',
-              status: (row.status as PledgeStatus) || 'recorded',
+              status:
+                row.payment_status === 'pending_gateway'
+                  ? 'pending_gateway'
+                  : ((row.status as PledgeStatus) || 'recorded'),
               gatewayReference: row.gateway_reference ? String(row.gateway_reference) : null,
               isDemo: Boolean(row.is_demo),
               paymentMode: (row.payment_mode as PaymentMode) || 'pledge',
@@ -2876,7 +2894,9 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
       res.json({
         role: 'donor',
         pledges,
-        totalPledgedDzd: pledges.reduce((sum, p) => sum + p.amountDzd, 0),
+        totalPledgedDzd: pledges
+          .filter((p) => p.status !== 'pending_gateway' && p.status !== 'cancelled')
+          .reduce((sum, p) => sum + p.amountDzd, 0),
         notifications,
       });
       return;

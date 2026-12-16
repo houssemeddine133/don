@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  Clock,
   CreditCard,
   Printer,
   RefreshCw,
@@ -183,7 +184,7 @@ export function DonatePage() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-16 text-sm text-[#52525B] dark:text-stone-400">
+      <div className="mx-auto max-w-5xl px-4 py-16 text-sm text-[#526058] dark:text-[#B4C4BA]">
         {t('campaignDetail.loading')}
       </div>
     );
@@ -194,10 +195,10 @@ export function DonatePage() {
       <div className="mx-auto max-w-3xl px-4 py-16 text-center">
         <div className="mx-auto max-w-lg rounded-2xl border border-amber-300 bg-amber-50/70 p-8 dark:border-amber-800 dark:bg-amber-950/30">
           <AlertTriangle className="mx-auto h-10 w-10 text-amber-700 dark:text-amber-300" />
-          <h1 className="mt-4 font-display text-2xl font-semibold text-[#18181B] dark:text-stone-100">
+          <h1 className="mt-4 font-display text-2xl font-semibold text-[#202A25] dark:text-[#F2F6F3]">
             {t('campaignDetail.loadErrorTitle')}
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#52525B] dark:text-stone-300">
+          <p className="mt-2 text-sm leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
             {loadError || t('campaignDetail.loadErrorBody')}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
@@ -217,15 +218,15 @@ export function DonatePage() {
   if (inactiveStatus && !campaign) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-16 text-center">
-        <div className="mx-auto max-w-lg rounded-2xl border border-[#E4E4E7] bg-white p-8 shadow-sm dark:border-stone-800 dark:bg-stone-900">
-          <AlertCircle className="mx-auto h-10 w-10 text-amber-700 dark:text-amber-400" />
-          <h1 className="mt-4 font-display text-2xl font-semibold text-[#18181B] dark:text-stone-100">
+        <div className="mx-auto max-w-lg rounded-2xl border border-[#DCE5DF] bg-white p-8 shadow-sm dark:border-[#25382F] dark:bg-[#131E19]">
+          <AlertCircle className="mx-auto h-10 w-10 text-[#8A5E0B] dark:text-[#D9A441]" />
+          <h1 className="mt-4 font-display text-2xl font-semibold text-[#202A25] dark:text-[#F2F6F3]">
             {t('campaignDetail.inactiveTitle')}
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#52525B] dark:text-stone-400">
+          <p className="mt-2 text-sm leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
             {t('campaignDetail.inactiveBody')}
           </p>
-          <p className="mt-3 font-mono text-xs font-semibold text-[#065F46] dark:text-emerald-400">
+          <p className="mt-3 font-mono text-xs font-semibold text-[#176B45] dark:text-[#48B884]">
             {t(`statuses.${inactiveStatus}`) || inactiveStatus}
           </p>
           <Button asChild className="mt-6">
@@ -239,11 +240,11 @@ export function DonatePage() {
   if (notFound || !campaign) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-16 text-center">
-        <div className="mx-auto max-w-lg rounded-2xl border border-[#E4E4E7] bg-white p-8 shadow-sm dark:border-stone-800 dark:bg-stone-900">
-          <h1 className="font-display text-2xl font-semibold text-[#18181B] dark:text-stone-100">
+        <div className="mx-auto max-w-lg rounded-2xl border border-[#DCE5DF] bg-white p-8 shadow-sm dark:border-[#25382F] dark:bg-[#131E19]">
+          <h1 className="font-display text-2xl font-semibold text-[#202A25] dark:text-[#F2F6F3]">
             {t('campaignDetail.notFoundTitle')}
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#52525B] dark:text-stone-400">
+          <p className="mt-2 text-sm leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
             {t('campaignDetail.notFoundBody')}
           </p>
           <Button asChild className="mt-6">
@@ -264,17 +265,17 @@ export function DonatePage() {
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
       <Link
         to={`/campaigns/${campaign.id}`}
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-[#065F46] hover:underline dark:text-emerald-400"
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-[#176B45] hover:underline dark:text-[#48B884]"
       >
         <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
         {t('donatePage.backToCampaign')}
       </Link>
 
       <div className="mt-5 max-w-2xl">
-        <h1 className="font-display text-3xl font-semibold tracking-tight text-[#065F46] dark:text-emerald-400 sm:text-4xl">
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-[#176B45] dark:text-[#48B884] sm:text-4xl">
           {t('donatePage.title')}
         </h1>
-        <p className="mt-2 text-base leading-relaxed text-[#52525B] dark:text-stone-400">
+        <p className="mt-2 text-base leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
           {t('donatePage.subtitle')}
         </p>
       </div>
@@ -305,75 +306,95 @@ export function DonatePage() {
         {/* Left: Donation Form / Receipt */}
         <div className="lg:col-span-7">
           {receipt ? (
-            <Card className="border-[#065F46]/30">
+            <Card className="border-[#DCE5DF] dark:border-[#25382F]">
               <CardContent className="space-y-5 pt-6">
-                <div className="rounded-xl border border-[#065F46]/30 bg-[#ECFDF5] p-4 dark:border-emerald-800 dark:bg-emerald-950/50">
-                  <div className="flex items-center gap-2 text-base font-semibold text-[#065F46] dark:text-emerald-300">
-                    <CheckCircle2 className="h-5 w-5" />
-                    {t('discover.pledgeRecorded')}
-                  </div>
-                  {providerMessage && (
-                    <p className="mt-1.5 text-xs leading-relaxed text-[#047857] dark:text-emerald-200/90">
-                      {providerMessage}
+                {receipt.status === 'pending_gateway' ? (
+                  <div className="rounded-xl border border-amber-400/70 bg-amber-50 p-4 dark:border-amber-700/70 dark:bg-amber-950/40">
+                    <div className="flex items-center gap-2 text-base font-semibold text-amber-950 dark:text-amber-200">
+                      <Clock className="h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
+                      {t('discover.pledgePendingGatewayTitle')}
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-amber-900 dark:text-amber-100/90">
+                      {providerMessage || t('discover.pledgePendingGatewayBody')}
                     </p>
-                  )}
-                </div>
-
-                {(receipt.isDemo || receipt.paymentMode === 'demo' || demoNotice) && (
-                  <div className="flex items-center gap-2 rounded-lg border border-amber-400/70 bg-amber-50 px-3.5 py-2.5 text-xs font-bold text-amber-950 dark:border-amber-700/70 dark:bg-amber-950/50 dark:text-amber-100">
-                    <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
-                    <span dir="ltr">{demoNotice || DEMO_PAYMENT_NOTICE}</span>
+                  </div>
+                ) : receipt.isDemo || receipt.paymentMode === 'demo' || demoNotice ? (
+                  <div className="rounded-xl border border-amber-400/70 bg-amber-50 p-4 dark:border-amber-700/70 dark:bg-amber-950/40">
+                    <div className="flex items-center gap-2 text-base font-semibold text-amber-950 dark:text-amber-200">
+                      <AlertCircle className="h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
+                      {t('discover.demoReceiptNoticeTitle')}
+                    </div>
+                    <p className="mt-1.5 text-xs font-semibold leading-relaxed text-amber-900 dark:text-amber-100" dir="ltr">
+                      {demoNotice || DEMO_PAYMENT_NOTICE}
+                    </p>
+                    {providerMessage && (
+                      <p className="mt-1 text-xs leading-relaxed text-amber-900/90 dark:text-amber-200/90">
+                        {providerMessage}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-[#176B45]/30 bg-[#E8F5ED] p-4 dark:border-[#25382F] dark:bg-[#176B45]/20">
+                    <div className="flex items-center gap-2 text-base font-semibold text-[#176B45] dark:text-[#48B884]">
+                      <CheckCircle2 className="h-5 w-5" />
+                      {t('discover.pledgeRecorded')}
+                    </div>
+                    {providerMessage && (
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#202A25] dark:text-[#E8F5ED]">
+                        {providerMessage}
+                      </p>
+                    )}
                   </div>
                 )}
 
-                <div className="rounded-xl border border-[#E4E4E7] bg-[#FAFAF9] p-5 text-sm dark:border-stone-700 dark:bg-stone-900">
-                  <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3 dark:border-stone-700">
-                    <span className="font-display font-semibold text-[#18181B] dark:text-stone-100">
+                <div className="rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] p-5 text-sm dark:border-[#25382F] dark:bg-[#0D1411]">
+                  <div className="flex items-center justify-between border-b border-[#DCE5DF] pb-3 dark:border-[#25382F]">
+                    <span className="font-display font-semibold text-[#202A25] dark:text-[#F2F6F3]">
                       {t('discover.receiptTitle')}
                     </span>
-                    <span className="font-mono text-xs font-semibold text-[#065F46] dark:text-emerald-400">
+                    <span className="font-mono text-xs font-semibold text-[#176B45] dark:text-[#48B884]">
                       {receipt.receiptNumber}
                     </span>
                   </div>
 
                   <dl className="mt-3 space-y-2 text-xs">
                     <div className="flex justify-between">
-                      <dt className="text-[#52525B] dark:text-stone-400">{t('discover.receiptCase')}</dt>
-                      <dd className="font-mono font-medium text-[#18181B] dark:text-stone-100">
+                      <dt className="text-[#526058] dark:text-[#B4C4BA]">{t('discover.receiptCase')}</dt>
+                      <dd className="font-mono font-medium text-[#202A25] dark:text-[#F2F6F3]">
                         {receipt.caseCode}
                       </dd>
                     </div>
                     <div className="flex justify-between">
-                      <dt className="text-[#52525B] dark:text-stone-400">{t('discover.receiptAmount')}</dt>
-                      <dd className="font-semibold text-[#065F46] dark:text-emerald-400 tabular-nums">
+                      <dt className="text-[#526058] dark:text-[#B4C4BA]">{t('discover.receiptAmount')}</dt>
+                      <dd className="font-semibold text-[#176B45] dark:text-[#48B884] tabular-nums">
                         {formatDzd(receipt.amountDzd, locale)}
                       </dd>
                     </div>
                     <div className="flex justify-between">
-                      <dt className="text-[#52525B] dark:text-stone-400">{t('discover.receiptMethod')}</dt>
-                      <dd className="font-medium text-[#18181B] dark:text-stone-100">
+                      <dt className="text-[#526058] dark:text-[#B4C4BA]">{t('discover.receiptMethod')}</dt>
+                      <dd className="font-medium text-[#202A25] dark:text-[#F2F6F3]">
                         {t(`discover.paymentMethods.${receipt.paymentMethod}`)}
                       </dd>
                     </div>
                     {receipt.gatewayReference && (
                       <div className="flex justify-between">
-                        <dt className="text-[#52525B] dark:text-stone-400">
+                        <dt className="text-[#526058] dark:text-[#B4C4BA]">
                           {t('discover.receiptGatewayRef')}
                         </dt>
-                        <dd className="font-mono text-[#18181B] dark:text-stone-100" dir="ltr">
+                        <dd className="font-mono text-[#202A25] dark:text-[#F2F6F3]" dir="ltr">
                           {receipt.gatewayReference}
                         </dd>
                       </div>
                     )}
                     <div className="flex justify-between">
-                      <dt className="text-[#52525B] dark:text-stone-400">{t('discover.receiptStatus')}</dt>
-                      <dd className="font-medium text-[#18181B] dark:text-stone-100">
+                      <dt className="text-[#526058] dark:text-[#B4C4BA]">{t('discover.receiptStatus')}</dt>
+                      <dd className="font-medium text-[#202A25] dark:text-[#F2F6F3]">
                         {t(`statuses.${receipt.status}`)}
                       </dd>
                     </div>
                     <div className="flex justify-between">
-                      <dt className="text-[#52525B] dark:text-stone-400">{t('discover.receiptDate')}</dt>
-                      <dd className="font-mono text-[#18181B] dark:text-stone-100">
+                      <dt className="text-[#526058] dark:text-[#B4C4BA]">{t('discover.receiptDate')}</dt>
+                      <dd className="font-mono text-[#202A25] dark:text-[#F2F6F3]">
                         {receipt.createdAt.slice(0, 10)}
                       </dd>
                     </div>
@@ -394,10 +415,10 @@ export function DonatePage() {
           ) : inactiveStatus ? (
             <Card>
               <CardContent className="space-y-4 pt-6">
-                <h2 className="text-base font-semibold text-[#18181B] dark:text-stone-100">
+                <h2 className="text-base font-semibold text-[#202A25] dark:text-[#F2F6F3]">
                   {t('campaignDetail.inactiveTitle')}
                 </h2>
-                <p className="text-sm leading-relaxed text-[#52525B] dark:text-stone-300">
+                <p className="text-sm leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
                   {t('campaignDetail.inactiveBody')}
                 </p>
                 <Button asChild>
@@ -408,7 +429,7 @@ export function DonatePage() {
           ) : !canDonate ? (
             <Card>
               <CardContent className="space-y-4 pt-6">
-                <p className="text-sm leading-relaxed text-[#52525B] dark:text-stone-300">
+                <p className="text-sm leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
                   {t('discover.signInToPledge')}
                 </p>
                 <div className="flex flex-wrap gap-3">
@@ -431,7 +452,7 @@ export function DonatePage() {
                 <form onSubmit={handleSubmit} className="space-y-6">
                   {/* Step 1: Amount & Contribution Kind */}
                   <div className="space-y-3">
-                    <h2 className="text-sm font-semibold text-[#065F46] dark:text-emerald-400">
+                    <h2 className="text-sm font-semibold text-[#176B45] dark:text-[#48B884]">
                       {t('donatePage.stepAmount')}
                     </h2>
 
@@ -443,8 +464,8 @@ export function DonatePage() {
                           onClick={() => setAmountDzd(String(preset))}
                           className={`rounded-lg border py-2.5 text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
                             Number(amountDzd) === preset
-                              ? 'border-[#065F46] bg-[#065F46] text-white'
-                              : 'border-[#E4E4E7] bg-[#FAFAF9] text-[#18181B] hover:bg-[#ECFDF5] dark:border-stone-700 dark:bg-stone-800 dark:text-stone-100'
+                              ? 'border-[#176B45] bg-[#176B45] text-white'
+                              : 'border-[#DCE5DF] bg-[#F8FAF9] text-[#202A25] hover:bg-[#E8F5ED] dark:border-[#25382F] dark:bg-[#0D1411] dark:text-[#F2F6F3]'
                           }`}
                         >
                           {preset.toLocaleString()}
@@ -481,8 +502,8 @@ export function DonatePage() {
                   </div>
 
                   {/* Step 2: Payment Method */}
-                  <div className="space-y-3 border-t border-[#E4E4E7] pt-5 dark:border-stone-800">
-                    <h2 className="flex items-center gap-2 text-sm font-semibold text-[#065F46] dark:text-emerald-400">
+                  <div className="space-y-3 border-t border-[#DCE5DF] pt-5 dark:border-[#25382F]">
+                    <h2 className="flex items-center gap-2 text-sm font-semibold text-[#176B45] dark:text-[#48B884]">
                       <CreditCard className="h-4 w-4" />
                       {t('donatePage.stepMethod')}
                     </h2>
@@ -496,8 +517,8 @@ export function DonatePage() {
                             onClick={() => setPaymentMethod(method)}
                             className={`flex items-center justify-between rounded-lg border px-3.5 py-3 text-start text-xs font-semibold transition-colors cursor-pointer ${
                               paymentMethod === method
-                                ? 'border-[#065F46] bg-[#ECFDF5] text-[#065F46] dark:border-emerald-500 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                : 'border-[#E4E4E7] bg-white text-[#18181B] hover:bg-[#F4F4F5] dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200'
+                                ? 'border-[#176B45] bg-[#E8F5ED] text-[#176B45] dark:border-[#228B5B] dark:bg-[#176B45]/25 dark:text-[#48B884]'
+                                : 'border-[#DCE5DF] bg-white text-[#202A25] hover:bg-[#EFF4F1] dark:border-[#25382F] dark:bg-[#0D1411] dark:text-[#F2F6F3]'
                             }`}
                           >
                             <span>{t(`discover.paymentMethods.${method}`)}</span>
@@ -533,23 +554,23 @@ export function DonatePage() {
                   </div>
 
                   {/* Step 3: Anonymity & Message */}
-                  <div className="space-y-4 border-t border-[#E4E4E7] pt-5 dark:border-stone-800">
-                    <h2 className="text-sm font-semibold text-[#065F46] dark:text-emerald-400">
+                  <div className="space-y-4 border-t border-[#DCE5DF] pt-5 dark:border-[#25382F]">
+                    <h2 className="text-sm font-semibold text-[#176B45] dark:text-[#48B884]">
                       {t('donatePage.stepOptions')}
                     </h2>
 
-                    <label className="flex items-start gap-2.5 rounded-lg border border-[#E4E4E7] bg-[#FAFAF9] p-3.5 text-xs cursor-pointer dark:border-stone-700 dark:bg-stone-800/70">
+                    <label className="flex items-start gap-2.5 rounded-lg border border-[#DCE5DF] bg-[#F8FAF9] p-3.5 text-xs cursor-pointer dark:border-[#25382F] dark:bg-[#0D1411]">
                       <input
                         type="checkbox"
                         checked={isAnonymous}
                         onChange={(e) => setIsAnonymous(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 rounded border-[#E4E4E7] text-[#065F46] focus:ring-[#065F46]"
+                        className="mt-0.5 h-4 w-4 rounded border-[#DCE5DF] text-[#176B45] focus:ring-[#176B45]"
                       />
                       <div>
-                        <span className="font-semibold text-[#18181B] dark:text-stone-100">
+                        <span className="font-semibold text-[#202A25] dark:text-[#F2F6F3]">
                           {t('discover.anonymousLabel')}
                         </span>
-                        <p className="mt-0.5 text-[#52525B] dark:text-stone-400">
+                        <p className="mt-0.5 text-[#526058] dark:text-[#B4C4BA]">
                           {t('discover.anonymousHint')}
                         </p>
                       </div>
@@ -594,19 +615,19 @@ export function DonatePage() {
                 className="aspect-[4/3] w-full object-cover"
               />
             ) : (
-              <div className="flex aspect-[4/3] w-full flex-col items-center justify-center bg-[#ECFDF5] p-6 text-center dark:bg-stone-800">
-                <ShieldCheck className="h-9 w-9 text-[#065F46] dark:text-emerald-400" />
-                <span className="mt-2 font-mono text-xs text-[#52525B] dark:text-stone-400">
+              <div className="flex aspect-[4/3] w-full flex-col items-center justify-center bg-[#E8F5ED] p-6 text-center dark:bg-[#192821]">
+                <ShieldCheck className="h-9 w-9 text-[#176B45] dark:text-[#48B884]" />
+                <span className="mt-2 font-mono text-xs text-[#526058] dark:text-[#B4C4BA]">
                   {campaign.publicCode}
                 </span>
               </div>
             )}
-            <p className="border-b border-[#E4E4E7] bg-[#FAFAF9] px-4 py-2 text-[11px] leading-snug text-[#52525B] dark:border-stone-800 dark:bg-stone-900/70 dark:text-stone-400">
+            <p className="border-b border-[#DCE5DF] bg-[#F8FAF9] px-4 py-2 text-[11px] leading-snug text-[#526058] dark:border-[#25382F] dark:bg-[#131E19] dark:text-[#B4C4BA]">
               {t('featured.illustrativeImageNote')}
             </p>
             <CardHeader className="pb-2">
-              <div className="flex items-center justify-between text-xs text-[#52525B] dark:text-stone-400">
-                <span className="font-mono font-semibold text-[#065F46] dark:text-emerald-400">
+              <div className="flex items-center justify-between text-xs text-[#526058] dark:text-[#B4C4BA]">
+                <span className="font-mono font-semibold text-[#176B45] dark:text-[#48B884]">
                   {campaign.publicCode}
                 </span>
                 <span>{t(`categories.${campaign.category}`)}</span>
@@ -614,40 +635,40 @@ export function DonatePage() {
               <CardTitle className="mt-1 text-lg">{campaign.title[locale]}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <p className="line-clamp-3 text-xs leading-relaxed text-[#52525B] dark:text-stone-400">
+              <p className="line-clamp-3 text-xs leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
                 {campaign.summary[locale]}
               </p>
 
-              <div className="space-y-2 rounded-lg border border-[#E4E4E7] bg-[#FAFAF9] p-4 dark:border-stone-800 dark:bg-stone-900">
+              <div className="space-y-2 rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] p-4 dark:border-[#25382F] dark:bg-[#0D1411]">
                 <div className="flex justify-between text-xs tabular-nums">
-                  <span className="font-semibold text-[#065F46] dark:text-emerald-400">
+                  <span className="font-semibold text-[#176B45] dark:text-[#48B884]">
                     {formatDzd(campaign.pledgedAmountDzd, locale)}
                   </span>
-                  <span className="text-[#52525B] dark:text-stone-400">
+                  <span className="text-[#526058] dark:text-[#B4C4BA]">
                     {t('featured.pledgedOf')} {formatDzd(campaign.targetAmountDzd, locale)}
                   </span>
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[#E4E4E7] dark:bg-stone-800">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[#DCE5DF] dark:bg-[#25382F]">
                   <div
-                    className="h-full rounded-full bg-[#065F46] dark:bg-emerald-500"
+                    className="h-full rounded-full bg-[#176B45] dark:bg-[#228B5B]"
                     style={{ width: `${progress}%` }}
                   />
                 </div>
-                <div className="flex items-center justify-between pt-1 text-xs text-[#52525B] dark:text-stone-400 tabular-nums">
+                <div className="flex items-center justify-between pt-1 text-xs text-[#526058] dark:text-[#B4C4BA] tabular-nums">
                   <span className="inline-flex items-center gap-1">
-                    <Users className="h-3.5 w-3.5 text-[#065F46] dark:text-emerald-400" />
+                    <Users className="h-3.5 w-3.5 text-[#176B45] dark:text-[#48B884]" />
                     {campaign.donorsCount} {t('featured.donorsCount')}
                   </span>
                   <span>
                     {t('donatePage.remainingNeeded')}:{' '}
-                    <strong className="text-[#18181B] dark:text-stone-100">
+                    <strong className="text-[#202A25] dark:text-[#F2F6F3]">
                       {formatDzd(remainingDzd, locale)}
                     </strong>
                   </span>
                 </div>
               </div>
 
-              <div className="flex items-start gap-2 rounded-lg border border-[#D1FAE5] bg-[#ECFDF5] p-3 text-xs text-[#065F46] dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300">
+              <div className="flex items-start gap-2 rounded-xl border border-[#C7E5D3] bg-[#E8F5ED] p-3 text-xs text-[#176B45] dark:border-[#25382F] dark:bg-[#176B45]/20 dark:text-[#48B884]">
                 <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" />
                 <span>{t('discover.pledgeModalNotice')}</span>
               </div>

@@ -42,7 +42,7 @@ export function ShareButtons({ campaignId, title, compact = false }: ShareButton
         target="_blank"
         rel="noopener noreferrer"
         aria-label={`${t('campaignDetail.shareWhatsApp')}: ${title}`}
-        className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[#D6CFC3] bg-white text-[#065F46] transition-colors hover:bg-[#ECFDF5] dark:border-stone-700 dark:bg-stone-900 dark:text-emerald-400 dark:hover:bg-stone-800 shrink-0"
+        className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[#DCE5DF] bg-white text-[#176B45] transition-colors hover:bg-[#E8F5ED] dark:border-[#25382F] dark:bg-[#131E19] dark:text-[#48B884] dark:hover:bg-[#1A2821] shrink-0"
       >
         <MessageCircle className="h-4 w-4" />
       </a>
@@ -72,7 +72,7 @@ export function ShareButtons({ campaignId, title, compact = false }: ShareButton
       </Button>
 
       <Button type="button" size="sm" variant="secondary" onClick={handleCopy}>
-        {copied ? <Check className="h-4 w-4 text-[#065F46]" /> : <Copy className="h-4 w-4" />}
+        {copied ? <Check className="h-4 w-4 text-[#176B45] dark:text-[#48B884]" /> : <Copy className="h-4 w-4" />}
         {copied ? t('campaignDetail.copied') : t('campaignDetail.copyLink')}
       </Button>
     </div>

@@ -23,6 +23,7 @@ import {
   ALLOWED_URGENCIES,
   SUPPORTED_COUNTRIES,
   validateCampaignInput,
+  validateUploadFileMeta,
   type ValidationErrors,
 } from '../lib/validation';
 import { formatDzd } from '../lib/utils';
@@ -109,8 +110,20 @@ export function OrganizerDashboardPage() {
   ) => {
     const file = e.target.files?.[0];
     if (!file || !token) return;
-    setUploading(true);
     setSubmitError(null);
+
+    const metaError = validateUploadFileMeta({
+      mimeType: file.type,
+      sizeBytes: file.size,
+      scope,
+    });
+    if (metaError) {
+      setSubmitError(t(metaError));
+      e.target.value = '';
+      return;
+    }
+
+    setUploading(true);
     try {
       const base64Data = await readFileAsBase64(file);
       const res = await fetch('/api/uploads', {
@@ -124,12 +137,14 @@ export function OrganizerDashboardPage() {
       const data = await res.json();
       if (!res.ok) {
         setSubmitError(data.error || 'File upload failed.');
+        e.target.value = '';
         return;
       }
       if (scope === 'public_image') setImageUrl(data.url);
       else setDocumentFilename(data.filename);
     } catch {
       setSubmitError('Network error uploading file.');
+      e.target.value = '';
     } finally {
       setUploading(false);
     }
@@ -243,12 +258,12 @@ export function OrganizerDashboardPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
-      <div className="flex flex-col justify-between gap-4 border-b border-[#E2DDD3] pb-6 dark:border-stone-800 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-4 border-b border-[#DCE5DF] pb-6 dark:border-[#25382F] sm:flex-row sm:items-center">
         <div>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#065F46] dark:text-emerald-400">
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#176B45] dark:text-[#48B884]">
             {t('organizer.title')}
           </h1>
-          <p className="mt-1.5 text-sm text-[#57534E] dark:text-stone-400">
+          <p className="mt-1.5 text-sm text-[#526058] dark:text-[#B4C4BA]">
             {t('organizer.subtitle')}
           </p>
         </div>
@@ -270,16 +285,16 @@ export function OrganizerDashboardPage() {
       </div>
 
       {!isSessionRestoring && (!user || user.role !== 'organizer') && (
-        <div className="mt-6 rounded-xl border border-[#E2DDD3] bg-[#EDE8DF]/70 p-4 text-sm text-[#1C1917] dark:border-stone-800 dark:bg-stone-900 dark:text-stone-200">
+        <div className="mt-6 rounded-xl border border-[#DCE5DF] bg-[#EFF4F1] p-4 text-sm text-[#202A25] dark:border-[#25382F] dark:bg-[#131E19] dark:text-[#F2F6F3]">
           {t('dashboards.authRequired')}{' '}
-          <Link to="/login" className="font-semibold text-[#065F46] underline dark:text-emerald-400">
+          <Link to="/login" className="font-semibold text-[#176B45] underline dark:text-[#48B884]">
             {t('nav.signIn')}
           </Link>
         </div>
       )}
 
       {user?.role === 'organizer' && !organizerApproved && (
-        <div className="mt-6 flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+        <div className="mt-6 flex items-start gap-3 rounded-xl border border-[#D9A441]/50 bg-[#D9A441]/10 p-4 text-sm text-[#6F4B08] dark:border-[#D9A441]/40 dark:bg-[#D9A441]/10 dark:text-[#F4D078]">
           <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
           <div>
             <p className="font-semibold">{t('organizer.pendingApprovalTitle')}</p>
@@ -294,7 +309,7 @@ export function OrganizerDashboardPage() {
           <Card className="lg:col-span-6">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-lg">
-                <FilePlus2 className="h-5 w-5 text-[#065F46] dark:text-emerald-400" />
+                <FilePlus2 className="h-5 w-5 text-[#176B45] dark:text-[#48B884]" />
                 {t('organizer.createCampaignTitle')}
               </CardTitle>
             </CardHeader>
@@ -465,8 +480,11 @@ export function OrganizerDashboardPage() {
                       onChange={(e) => handleUpload(e, 'public_image')}
                       disabled={!organizerApproved || uploading}
                     />
+                    <p className="text-[11px] text-[#526058] dark:text-[#B4C4BA]">
+                      JPG, PNG, WebP · max 2 MB
+                    </p>
                     {imageUrl && (
-                      <p className="text-xs text-[#065F46] dark:text-emerald-400">Image ready</p>
+                      <p className="text-xs text-[#176B45] dark:text-[#48B884]">Image ready</p>
                     )}
                   </div>
 
@@ -482,8 +500,11 @@ export function OrganizerDashboardPage() {
                       onChange={(e) => handleUpload(e, 'private_doc')}
                       disabled={!organizerApproved || uploading}
                     />
+                    <p className="text-[11px] text-[#526058] dark:text-[#B4C4BA]">
+                      {t('requestAid.fileRulesHint')}
+                    </p>
                     {documentFilename && (
-                      <p className="text-xs text-[#065F46] dark:text-emerald-400">
+                      <p className="text-xs text-[#176B45] dark:text-[#48B884]">
                         {documentFilename}
                       </p>
                     )}
@@ -491,7 +512,7 @@ export function OrganizerDashboardPage() {
                 </div>
 
                 {submitMessage && (
-                  <div className="flex items-center gap-2 rounded-lg border border-[#065F46]/30 bg-[#ECFDF5] p-3 text-xs font-medium text-[#065F46] dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                  <div className="flex items-center gap-2 rounded-lg border border-[#176B45]/30 bg-[#E8F5ED] p-3 text-xs font-medium text-[#176B45] dark:border-[#25382F] dark:bg-[#176B45]/15 dark:text-[#48B884]">
                     <CheckCircle2 className="h-4 w-4 shrink-0" />
                     <span>{submitMessage}</span>
                   </div>
@@ -522,27 +543,27 @@ export function OrganizerDashboardPage() {
               </CardHeader>
               <CardContent>
                 {loading ? (
-                  <p className="text-sm text-[#57534E] dark:text-stone-400">Loading...</p>
+                  <p className="text-sm text-[#526058] dark:text-[#B4C4BA]">Loading...</p>
                 ) : campaigns.length === 0 ? (
-                  <p className="text-sm text-[#57534E] dark:text-stone-400">
+                  <p className="text-sm text-[#526058] dark:text-[#B4C4BA]">
                     No campaigns created yet.
                   </p>
                 ) : (
-                  <ul className="divide-y divide-[#E2DDD3] dark:divide-stone-800">
+                  <ul className="divide-y divide-[#DCE5DF] dark:divide-[#25382F]">
                     {campaigns.map((c) => (
                       <li key={c.id} className="space-y-2 py-4 first:pt-0 last:pb-0">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="font-mono font-semibold text-[#065F46] dark:text-emerald-400">
+                          <span className="font-mono font-semibold text-[#176B45] dark:text-[#48B884]">
                             {c.publicCode} · {t(`statuses.${c.status}`)}
                           </span>
-                          <span className="font-mono text-[#57534E] dark:text-stone-400">
+                          <span className="font-mono text-[#526058] dark:text-[#B4C4BA]">
                             Score: {c.autoCheckScore}/100
                           </span>
                         </div>
-                        <p className="text-sm font-semibold text-[#1C1917] dark:text-stone-100">
+                        <p className="text-sm font-semibold text-[#202A25] dark:text-[#F2F6F3]">
                           {c.title[locale]}
                         </p>
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E] dark:text-stone-400">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#526058] dark:text-[#B4C4BA]">
                           <span className="tabular-nums">
                             {formatDzd(c.pledgedAmountDzd, locale)} /{' '}
                             {formatDzd(c.targetAmountDzd, locale)}
@@ -570,25 +591,25 @@ export function OrganizerDashboardPage() {
               </CardHeader>
               <CardContent>
                 {contributions.length === 0 ? (
-                  <p className="text-sm text-[#57534E] dark:text-stone-400">
+                  <p className="text-sm text-[#526058] dark:text-[#B4C4BA]">
                     {t('dashboards.noPledges')}
                   </p>
                 ) : (
-                  <ul className="divide-y divide-[#E2DDD3] dark:divide-stone-800">
+                  <ul className="divide-y divide-[#DCE5DF] dark:divide-[#25382F]">
                     {contributions.slice(0, 10).map((d) => (
                       <li
                         key={d.id}
                         className="flex items-center justify-between gap-3 py-2.5 text-xs"
                       >
                         <div>
-                          <p className="font-medium text-[#1C1917] dark:text-stone-100">
+                          <p className="font-medium text-[#202A25] dark:text-[#F2F6F3]">
                             {d.isAnonymous ? t('campaignDetail.anonymousDonor') : d.donorDisplayName}
                           </p>
-                          <p className="font-mono text-[#57534E] dark:text-stone-400">
+                          <p className="font-mono text-[#526058] dark:text-[#B4C4BA]">
                             {d.caseCode} · {d.receiptNumber}
                           </p>
                         </div>
-                        <span className="font-semibold text-[#065F46] dark:text-emerald-400 tabular-nums">
+                        <span className="font-semibold text-[#176B45] dark:text-[#48B884] tabular-nums">
                           {formatDzd(d.amountDzd, locale)}
                         </span>
                       </li>

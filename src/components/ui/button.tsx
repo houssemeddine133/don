@@ -4,14 +4,19 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#065F46] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 cursor-pointer shrink-0',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#176B45] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 cursor-pointer shrink-0',
   {
     variants: {
       variant: {
-        default: 'bg-[#065F46] text-white hover:bg-[#047857] shadow-xs',
-        secondary: 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] hover:bg-[#D1FAE5] dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800 dark:hover:bg-emerald-900/60',
-        outline: 'border border-[#E4E4E7] bg-white text-[#18181B] hover:bg-[#F4F4F5] dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100 dark:hover:bg-stone-800',
-        ghost: 'text-[#18181B] hover:bg-[#F4F4F5] dark:text-stone-200 dark:hover:bg-stone-800',
+        default: 'bg-[#176B45] text-white hover:bg-[#125637] shadow-xs',
+        secondary:
+          'bg-[#E8F5ED] text-[#176B45] border border-[#BFE2CC] hover:bg-[#D7EEDF] dark:bg-[#132C20] dark:text-[#7CD9AC] dark:border-[#24523B] dark:hover:bg-[#1A3B2B]',
+        accent:
+          'bg-[#D9A441] text-[#202A25] hover:bg-[#C69232] shadow-xs font-semibold',
+        outline:
+          'border border-[#DCE5DF] bg-white text-[#202A25] hover:bg-[#EFF4F1] dark:border-[#25382F] dark:bg-[#131E19] dark:text-[#F2F6F3] dark:hover:bg-[#1B2923]',
+        ghost:
+          'text-[#202A25] hover:bg-[#EFF4F1] dark:text-[#F2F6F3] dark:hover:bg-[#1B2923]',
         destructive: 'bg-[#991B1B] text-white hover:bg-[#7F1D1D]',
       },
       size: {

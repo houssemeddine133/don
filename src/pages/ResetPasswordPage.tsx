@@ -141,11 +141,11 @@ export function ResetPasswordPage() {
     <div className="mx-auto max-w-lg px-4 py-12 sm:px-6 lg:py-16">
       <Card>
         <CardHeader>
-          <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-[#065F46] dark:text-emerald-400">
+          <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-[#176B45] dark:text-[#48B884]">
             <KeyRound className="h-4 w-4" />
             <span>صدقتي · Sadaqati</span>
           </div>
-          <h1 className="font-display text-2xl font-semibold leading-snug tracking-tight text-[#1C1917] dark:text-stone-100">
+          <h1 className="font-display text-2xl font-semibold leading-snug tracking-tight text-[#202A25] dark:text-[#F2F6F3]">
             {t('auth.resetPasswordTitle')}
           </h1>
           <CardDescription>{t('auth.resetPasswordSubtitle')}</CardDescription>
@@ -156,7 +156,7 @@ export function ResetPasswordPage() {
             <div
               role="status"
               data-testid="reset-password-success"
-              className="space-y-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-[#065F46] dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
+              className="space-y-4 rounded-lg border border-[#C7E5D3] bg-[#E8F5ED] p-4 text-sm text-[#176B45] dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-[#48B884]"
             >
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
@@ -169,7 +169,7 @@ export function ResetPasswordPage() {
           ) : isCheckingSession ? (
             <p
               data-testid="reset-password-verifying"
-              className="py-4 text-center text-sm text-[#57534E] dark:text-stone-400"
+              className="py-4 text-center text-sm text-[#526058] dark:text-[#B4C4BA]"
             >
               {t('auth.verifyingRecoverySession')}
             </p>
@@ -202,7 +202,7 @@ export function ResetPasswordPage() {
               {supabaseSession?.user?.email && (
                 <div
                   data-testid="reset-password-verified-email"
-                  className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-[#065F46] dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300"
+                  className="rounded-lg border border-[#C7E5D3] bg-[#E8F5ED]/70 px-3.5 py-2.5 text-xs text-[#176B45] dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-[#48B884]"
                 >
                   <span className="font-medium">{t('auth.recoveringAccountFor')} </span>
                   <span className="font-semibold" dir="ltr">
@@ -227,7 +227,7 @@ export function ResetPasswordPage() {
                     aria-label={
                       showNewPassword ? t('auth.hidePassword') : t('auth.showPassword')
                     }
-                    className="absolute inset-y-0 end-0 flex items-center px-3 text-[#57534E] hover:text-[#1C1917] dark:text-stone-400 dark:hover:text-stone-100"
+                    className="absolute inset-y-0 end-0 flex items-center px-3 text-[#526058] hover:text-[#202A25] dark:text-[#B4C4BA] dark:hover:text-stone-100"
                   >
                     {showNewPassword ? (
                       <EyeOff className="h-4 w-4" />
@@ -243,13 +243,13 @@ export function ResetPasswordPage() {
                 {strength.level !== 'empty' && (
                   <div className="space-y-1 pt-1">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-[#57534E] dark:text-stone-400">
+                      <span className="text-[#526058] dark:text-[#B4C4BA]">
                         {t('auth.passwordStrengthLabel')}
                       </span>
                       <span
                         className={
                           strength.level === 'strong'
-                            ? 'font-semibold text-[#065F46] dark:text-emerald-400'
+                            ? 'font-semibold text-[#176B45] dark:text-[#48B884]'
                             : strength.level === 'fair'
                               ? 'font-semibold text-amber-700 dark:text-amber-400'
                               : 'font-semibold text-[#991B1B] dark:text-red-400'
@@ -262,11 +262,11 @@ export function ResetPasswordPage() {
                             : t('auth.strengthWeak')}
                       </span>
                     </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E2DDD3] dark:bg-stone-800">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#DCE5DF] dark:bg-stone-800">
                       <div
                         className={`h-full transition-all ${
                           strength.level === 'strong'
-                            ? 'w-full bg-[#065F46]'
+                            ? 'w-full bg-[#176B45]'
                             : strength.level === 'fair'
                               ? 'w-2/3 bg-amber-500'
                               : 'w-1/3 bg-[#991B1B]'
@@ -276,7 +276,7 @@ export function ResetPasswordPage() {
                   </div>
                 )}
 
-                <p className="text-xs text-[#57534E] dark:text-stone-400">
+                <p className="text-xs text-[#526058] dark:text-[#B4C4BA]">
                   {t('auth.passwordHint')}
                 </p>
               </div>
@@ -298,7 +298,7 @@ export function ResetPasswordPage() {
                     aria-label={
                       showConfirmPassword ? t('auth.hidePassword') : t('auth.showPassword')
                     }
-                    className="absolute inset-y-0 end-0 flex items-center px-3 text-[#57534E] hover:text-[#1C1917] dark:text-stone-400 dark:hover:text-stone-100"
+                    className="absolute inset-y-0 end-0 flex items-center px-3 text-[#526058] hover:text-[#202A25] dark:text-[#B4C4BA] dark:hover:text-stone-100"
                   >
                     {showConfirmPassword ? (
                       <EyeOff className="h-4 w-4" />

@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import {
   escapeCsvCell,
   filterFeedbackItems,
+  formatAssistanceLocation,
   generateAnonymizedCaseCode,
   getPasswordStrength,
   isValidCcpOrRib,
   maskAccountNumber,
+  MAX_UPLOAD_SIZE_BYTES,
   runPreliminaryCampaignChecks,
   validateAssistanceRequest,
   validateBeneficiaryTransferInput,
@@ -16,6 +18,7 @@ import {
   validateLoginForm,
   validatePasswordResetForm,
   validateRegistrationForm,
+  validateUploadFileMeta,
 } from './validation';
 import type { FeedbackRecord } from '../types/database';
 
@@ -227,5 +230,99 @@ describe('validation helpers', () => {
 
     const valid = validatePasswordResetForm('Sadaqati!2026', 'Sadaqati!2026');
     assert.equal(Object.keys(valid).length, 0);
+  });
+
+  it('validateAssistanceRequest enforces country and city when supplied while keeping backward compatibility', () => {
+    const missingCity = validateAssistanceRequest({
+      applicantFullName: 'Karim Mansouri',
+      category: 'medical',
+      country: 'Algeria',
+      wilaya: 'Algiers',
+      city: ' ',
+      requestedAmountDzd: 50000,
+      householdSize: 4,
+      situationSummary: 'Urgent post-surgery medical follow-up expenses needed for family.',
+      privateContactEmail: 'karim@example.org',
+      privateContactPhone: '+213550123456',
+      payoutMethod: 'ccp',
+      payoutAccountHolder: 'Karim Mansouri',
+      payoutAccountNumber: '00799999001234567890',
+    });
+    assert.equal(missingCity.city, 'validation.cityRequired');
+
+    const internationalOk = validateAssistanceRequest({
+      applicantFullName: 'Youssef Khalil',
+      category: 'food_relief',
+      country: 'Palestine',
+      wilaya: 'Gaza',
+      city: 'Khan Younis',
+      requestedAmountDzd: 80000,
+      householdSize: 5,
+      situationSummary: 'Emergency household nutrition parcel support for five dependents.',
+      privateContactEmail: 'youssef@example.org',
+      privateContactPhone: '+213550987654',
+      payoutMethod: 'bank_rib',
+      payoutAccountHolder: 'Youssef Khalil',
+      payoutAccountNumber: '00100605030001234567',
+    });
+    assert.equal(Object.keys(internationalOk).length, 0);
+
+    const legacyOmittedCityOk = validateAssistanceRequest({
+      applicantFullName: 'Amina Haddad',
+      category: 'education',
+      wilaya: 'Oran',
+      requestedAmountDzd: 25000,
+      householdSize: 2,
+      situationSummary: 'School supplies and winter uniforms for two orphans in Oran.',
+      privateContactEmail: 'amina@example.org',
+      privateContactPhone: '+213661234567',
+      payoutMethod: 'ccp',
+      payoutAccountHolder: 'Amina Haddad',
+      payoutAccountNumber: '00799999001234567890',
+    });
+    assert.equal(Object.keys(legacyOmittedCityOk).length, 0);
+  });
+
+  it('formatAssistanceLocation combines country, wilaya, and city cleanly', () => {
+    assert.equal(
+      formatAssistanceLocation({ country: 'Algeria', wilaya: 'Algiers', city: 'Bab El Oued' }),
+      'Algiers — Bab El Oued'
+    );
+    assert.equal(
+      formatAssistanceLocation({ country: 'Palestine', wilaya: 'Gaza', city: 'Rafah' }),
+      'Palestine — Rafah'
+    );
+    assert.equal(formatAssistanceLocation({ country: 'Algeria', wilaya: 'Blida' }), 'Blida');
+  });
+
+  it('validateUploadFileMeta enforces MIME types and 2 MB size cap', () => {
+    assert.equal(
+      validateUploadFileMeta({ mimeType: 'image/png', sizeBytes: 1024, scope: 'public_image' }),
+      null
+    );
+    assert.equal(
+      validateUploadFileMeta({ mimeType: 'application/pdf', sizeBytes: 512_000, scope: 'private_doc' }),
+      null
+    );
+    assert.equal(
+      validateUploadFileMeta({ mimeType: 'application/pdf', sizeBytes: 512_000, scope: 'public_image' }),
+      'validation.fileInvalidType'
+    );
+    assert.equal(
+      validateUploadFileMeta({ mimeType: 'text/html', sizeBytes: 1024, scope: 'private_doc' }),
+      'validation.fileInvalidType'
+    );
+    assert.equal(
+      validateUploadFileMeta({ mimeType: 'image/jpeg', sizeBytes: 0, scope: 'private_doc' }),
+      'validation.fileTooLarge'
+    );
+    assert.equal(
+      validateUploadFileMeta({
+        mimeType: 'application/pdf',
+        sizeBytes: MAX_UPLOAD_SIZE_BYTES + 1,
+        scope: 'private_doc',
+      }),
+      'validation.fileTooLarge'
+    );
   });
 });

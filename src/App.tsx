@@ -50,7 +50,7 @@ export default function App() {
           <AuthProvider>
             <BrowserRouter>
               <PasswordRecoveryRedirector />
-              <div className="flex min-h-screen flex-col bg-[#FAFAF9] text-[#18181B] dark:bg-stone-950 dark:text-stone-100">
+              <div className="flex min-h-screen flex-col bg-[#F8FAF9] text-[#202A25] dark:bg-[#0D1411] dark:text-[#F2F6F3]">
                 <HadithBanner />
                 <SiteHeader />
                 <main className="flex-1">

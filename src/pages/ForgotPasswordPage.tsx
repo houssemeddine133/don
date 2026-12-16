@@ -52,11 +52,11 @@ export function ForgotPasswordPage() {
     <div className="mx-auto max-w-lg px-4 py-12 sm:px-6 lg:py-16">
       <Card>
         <CardHeader>
-          <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-[#065F46] dark:text-emerald-400">
+          <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-[#176B45] dark:text-[#48B884]">
             <Mail className="h-4 w-4" />
             <span>صدقتي · Sadaqati</span>
           </div>
-          <h1 className="font-display text-2xl font-semibold leading-snug tracking-tight text-[#1C1917] dark:text-stone-100">
+          <h1 className="font-display text-2xl font-semibold leading-snug tracking-tight text-[#202A25] dark:text-[#F2F6F3]">
             {t('auth.forgotPasswordTitle')}
           </h1>
           <CardDescription>{t('auth.forgotPasswordSubtitle')}</CardDescription>
@@ -67,7 +67,7 @@ export function ForgotPasswordPage() {
             <div
               role="status"
               data-testid="forgot-password-success"
-              className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-[#065F46] dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
+              className="space-y-3 rounded-lg border border-[#C7E5D3] bg-[#E8F5ED] p-4 text-sm text-[#176B45] dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-[#48B884]"
             >
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
@@ -126,10 +126,10 @@ export function ForgotPasswordPage() {
             </form>
           )}
 
-          <p className="text-center text-sm text-[#57534E] dark:text-stone-400">
+          <p className="text-center text-sm text-[#526058] dark:text-[#B4C4BA]">
             <Link
               to="/login"
-              className="font-semibold text-[#065F46] hover:underline dark:text-emerald-400"
+              className="font-semibold text-[#176B45] hover:underline dark:text-[#48B884]"
             >
               {t('auth.backToLogin')}
             </Link>

@@ -5,8 +5,12 @@ import {
   ArrowRight,
   Calculator,
   CheckCircle2,
+  ClipboardCheck,
+  Clock,
+  FileCheck2,
   HandHeart,
-  Quote,
+  LockKeyhole,
+  Scale,
   ShieldCheck,
   Users,
 } from 'lucide-react';
@@ -102,9 +106,9 @@ export function HomePage() {
   };
 
   return (
-    <div className="bg-[#FAFAF9] dark:bg-stone-950">
+    <div className="bg-[#F8FAF9] dark:bg-[#0D1411]">
       {/* 1. Humanitarian Hero Section with Photo Backdrop & High-Contrast Scrim */}
-      <section className="relative overflow-hidden border-b border-[#E4E4E7] bg-[#043927] text-white dark:border-stone-800">
+      <section className="relative overflow-hidden border-b border-[#DCE5DF] bg-[#124D33] text-white dark:border-[#25382F]">
         {!heroImgError && (
           <img
             src="/src/assets/images/sadaqati_hero_solidarity_1797358990844.jpg"
@@ -116,12 +120,12 @@ export function HomePage() {
         )}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-[#022C22]/92 via-[#064E3B]/84 to-[#065F46]/68"
+          className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-[#0C3522]/94 via-[#124D33]/86 to-[#176B45]/72"
         />
 
         <div className="relative mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8 lg:py-22">
           <div className="max-w-3xl">
-            <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-[#A7F3D0]">
+            <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-[#F4D078]">
               <ShieldCheck className="h-4 w-4 shrink-0" />
               <span>{t('hero.eyebrow')}</span>
             </p>
@@ -133,7 +137,7 @@ export function HomePage() {
               {t('hero.headline')}
             </h1>
 
-            <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#ECFDF5]/95 sm:text-lg">
+            <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#E8F5ED] sm:text-lg">
               {t('hero.subheadline')}
             </p>
 
@@ -141,7 +145,7 @@ export function HomePage() {
               <Button
                 asChild
                 size="lg"
-                className="bg-white text-[#065F46] hover:bg-[#ECFDF5] shadow-md"
+                className="bg-[#D9A441] text-[#202A25] hover:bg-[#C69334] shadow-md font-semibold"
               >
                 <Link to="/discover">
                   {t('hero.donateNow')}
@@ -153,7 +157,7 @@ export function HomePage() {
                 asChild
                 size="lg"
                 variant="outline"
-                className="border-white/70 bg-[#065F46]/60 text-white hover:bg-[#047857] hover:text-white"
+                className="border-white/75 bg-[#124D33]/65 text-white hover:bg-[#176B45] hover:text-white"
               >
                 <Link to="/request-assistance">
                   <HandHeart className="h-4 w-4" />
@@ -163,7 +167,7 @@ export function HomePage() {
 
               <Link
                 to="/calculator"
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-[#D1FAE5] underline-offset-4 hover:text-white hover:underline"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-[#E8F5ED] underline-offset-4 hover:text-white hover:underline"
               >
                 <Calculator className="h-4 w-4" />
                 {t('hero.calculateZakat')}
@@ -172,46 +176,46 @@ export function HomePage() {
           </div>
 
           {/* Live Platform Impact Strip */}
-          <div className="mt-12 grid grid-cols-2 divide-y divide-[#E4E4E7] overflow-hidden rounded-xl border border-[#E4E4E7] bg-white text-[#18181B] shadow-md dark:divide-stone-800 dark:border-stone-800 dark:bg-stone-900 dark:text-stone-100 sm:grid-cols-4 sm:divide-x sm:divide-y-0 rtl:sm:divide-x-reverse">
+          <div className="mt-12 grid grid-cols-2 divide-y divide-[#DCE5DF] overflow-hidden rounded-2xl border border-[#DCE5DF] bg-white text-[#202A25] shadow-md dark:divide-[#25382F] dark:border-[#25382F] dark:bg-[#131E19] dark:text-[#F2F6F3] sm:grid-cols-4 sm:divide-x sm:divide-y-0 rtl:sm:divide-x-reverse">
             <div className="p-5">
-              <p className="text-xs font-medium text-[#52525B] dark:text-stone-400">
+              <p className="text-xs font-medium text-[#526058] dark:text-[#B4C4BA]">
                 {t('hero.statsTotalCollected')}
               </p>
               <p
                 data-testid="hero-total-collected"
-                className="mt-1 whitespace-nowrap font-display text-lg font-semibold text-[#065F46] dark:text-emerald-400 tabular-nums sm:text-xl"
+                className="mt-1 whitespace-nowrap font-display text-lg font-semibold text-[#176B45] dark:text-[#48B884] tabular-nums sm:text-xl"
               >
                 {formatDzd(liveStats.totalCollectedDzd, locale)}
               </p>
             </div>
             <div className="p-5">
-              <p className="text-xs font-medium text-[#52525B] dark:text-stone-400">
+              <p className="text-xs font-medium text-[#526058] dark:text-[#B4C4BA]">
                 {t('hero.statsBeneficiariesHelped')}
               </p>
               <p
                 data-testid="hero-beneficiaries-helped"
-                className="mt-1 font-display text-xl font-semibold text-[#18181B] dark:text-stone-100 tabular-nums"
+                className="mt-1 font-display text-xl font-semibold text-[#202A25] dark:text-[#F2F6F3] tabular-nums"
               >
                 {liveStats.beneficiariesHelpedCount}
               </p>
             </div>
             <div className="p-5">
-              <p className="text-xs font-medium text-[#52525B] dark:text-stone-400">
+              <p className="text-xs font-medium text-[#526058] dark:text-[#B4C4BA]">
                 {t('hero.statsVerifiedCampaigns')}
               </p>
               <p
                 data-testid="hero-verified-campaigns"
-                className="mt-1 font-display text-xl font-semibold text-[#18181B] dark:text-stone-100 tabular-nums"
+                className="mt-1 font-display text-xl font-semibold text-[#202A25] dark:text-[#F2F6F3] tabular-nums"
               >
                 {liveStats.verifiedCampaignsCount}
               </p>
             </div>
             <div className="p-5">
-              <p className="text-xs font-medium text-[#52525B] dark:text-stone-400">
+              <p className="text-xs font-medium text-[#526058] dark:text-[#B4C4BA]">
                 {t('home.completedTransfersLabel')}
               </p>
-              <p className="mt-1 font-display text-xl font-semibold text-[#065F46] dark:text-emerald-400 tabular-nums">
-                {liveStats.completedTransfersCount ?? 1}
+              <p className="mt-1 font-display text-xl font-semibold text-[#176B45] dark:text-[#48B884] tabular-nums">
+                {liveStats.completedTransfersCount ?? liveStats.completedCampaignsCount}
               </p>
             </div>
           </div>
@@ -220,23 +224,23 @@ export function HomePage() {
 
       {/* 2. Urgent Humanitarian Cases Highlight */}
       {urgentCases.length > 0 && (
-        <section className="border-b border-[#E4E4E7] bg-[#ECFDF5]/55 dark:border-stone-800 dark:bg-emerald-950/15">
+        <section className="border-b border-[#DCE5DF] bg-[#E8F5ED]/60 dark:border-[#25382F] dark:bg-[#131E19]/60">
           <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
                 <p className="text-xs font-semibold tracking-wide text-[#991B1B] dark:text-red-400">
                   {t('home.urgentEyebrow')}
                 </p>
-                <h2 className="mt-1.5 font-display text-2xl font-semibold tracking-tight text-[#065F46] dark:text-emerald-400 sm:text-3xl">
+                <h2 className="mt-1.5 font-display text-2xl font-semibold tracking-tight text-[#176B45] dark:text-[#48B884] sm:text-3xl">
                   {t('home.urgentTitle')}
                 </h2>
-                <p className="mt-1.5 text-sm text-[#52525B] dark:text-stone-400">
+                <p className="mt-1.5 text-sm text-[#526058] dark:text-[#B4C4BA]">
                   {t('home.urgentSubtitle')}
                 </p>
               </div>
               <Link
                 to="/discover"
-                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#065F46] hover:underline dark:text-emerald-400 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#176B45] hover:underline dark:text-[#48B884] whitespace-nowrap shrink-0"
               >
                 {t('featured.viewAll')}
                 <ArrowRight className="h-4 w-4 rtl:rotate-180" />
@@ -257,15 +261,15 @@ export function HomePage() {
                           <AlertTriangle className="h-3.5 w-3.5" />
                           {t(`urgencies.${item.urgency}`)}
                         </span>
-                        <span className="font-mono text-[#52525B] dark:text-stone-400">
+                        <span className="font-mono text-[#526058] dark:text-[#B4C4BA]">
                           {item.wilaya}
                         </span>
                       </div>
 
-                      <h3 className="text-base font-semibold leading-snug text-[#18181B] dark:text-stone-100">
+                      <h3 className="text-base font-semibold leading-snug text-[#202A25] dark:text-[#F2F6F3]">
                         <Link
                           to={`/campaigns/${item.id}`}
-                          className="hover:text-[#065F46] dark:hover:text-emerald-400"
+                          className="hover:text-[#176B45] dark:hover:text-[#48B884]"
                         >
                           {item.title[locale]}
                         </Link>
@@ -273,19 +277,19 @@ export function HomePage() {
 
                       <div className="space-y-1.5 pt-1">
                         <div className="flex justify-between text-xs tabular-nums">
-                          <span className="font-semibold text-[#065F46] dark:text-emerald-400">
+                          <span className="font-semibold text-[#176B45] dark:text-[#48B884]">
                             {formatDzd(item.pledgedAmountDzd, locale)}
                           </span>
-                          <span className="text-[#52525B] dark:text-stone-400">{progress}%</span>
+                          <span className="text-[#526058] dark:text-[#B4C4BA]">{progress}%</span>
                         </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-[#E4E4E7] dark:bg-stone-800">
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-[#DCE5DF] dark:bg-[#25382F]">
                           <div
-                            className="h-full rounded-full bg-[#065F46] dark:bg-emerald-500"
+                            className="h-full rounded-full bg-[#176B45] dark:bg-[#228B5B]"
                             style={{ width: `${progress}%` }}
                           />
                         </div>
-                        <p className="flex items-center gap-1.5 text-xs text-[#52525B] dark:text-stone-400 tabular-nums">
-                          <Users className="h-3.5 w-3.5 text-[#065F46] dark:text-emerald-400" />
+                        <p className="flex items-center gap-1.5 text-xs text-[#526058] dark:text-[#B4C4BA] tabular-nums">
+                          <Users className="h-3.5 w-3.5 text-[#176B45] dark:text-[#48B884]" />
                           {item.donorsCount} {t('featured.donorsCount')}
                         </p>
                       </div>
@@ -305,30 +309,30 @@ export function HomePage() {
       )}
 
       {/* 3. Active Donation Campaigns */}
-      <section className="border-b border-[#E4E4E7] bg-white dark:border-stone-800 dark:bg-stone-900/40">
+      <section className="border-b border-[#DCE5DF] bg-white dark:border-[#25382F] dark:bg-[#0D1411]">
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div className="max-w-2xl">
-              <p className="text-xs font-semibold tracking-wide text-[#047857] dark:text-emerald-400">
+              <p className="text-xs font-semibold tracking-wide text-[#176B45] dark:text-[#48B884]">
                 {t('featured.eyebrow')}
               </p>
-              <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#065F46] dark:text-emerald-400">
+              <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#176B45] dark:text-[#48B884]">
                 {t('featured.title')}
               </h2>
-              <p className="mt-2 text-base leading-relaxed text-[#52525B] dark:text-stone-400">
+              <p className="mt-2 text-base leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
                 {t('featured.subtitle')}
               </p>
             </div>
             <Link
               to="/discover"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#065F46] hover:underline dark:text-emerald-400 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#176B45] hover:underline dark:text-[#48B884] whitespace-nowrap shrink-0"
             >
               {t('featured.viewAll')}
               <ArrowRight className="h-4 w-4 rtl:rotate-180" />
             </Link>
           </div>
 
-          <p className="mt-4 rounded-xl border border-[#E4E4E7] bg-[#FAFAF9] px-4 py-2.5 text-xs leading-relaxed text-[#52525B] dark:border-stone-800 dark:bg-stone-900 dark:text-stone-400">
+          <p className="mt-4 rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-4 py-2.5 text-xs leading-relaxed text-[#526058] dark:border-[#25382F] dark:bg-[#131E19] dark:text-[#B4C4BA]">
             {t('featured.illustrativeSectionNote')}
           </p>
 
@@ -346,16 +350,16 @@ export function HomePage() {
 
       {/* 4. Recently Approved Requests (Anonymized, Zero PII) */}
       {recentRequests.length > 0 && (
-        <section className="border-b border-[#E4E4E7] bg-[#FAFAF9] dark:border-stone-800 dark:bg-stone-950">
+        <section className="border-b border-[#DCE5DF] bg-[#F8FAF9] dark:border-[#25382F] dark:bg-[#0D1411]">
           <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8 lg:py-16">
             <div className="max-w-2xl">
-              <p className="text-xs font-semibold tracking-wide text-[#047857] dark:text-emerald-400">
+              <p className="text-xs font-semibold tracking-wide text-[#176B45] dark:text-[#48B884]">
                 {t('home.recentApprovedEyebrow')}
               </p>
-              <h2 className="mt-1.5 font-display text-2xl font-semibold tracking-tight text-[#065F46] dark:text-emerald-400 sm:text-3xl">
+              <h2 className="mt-1.5 font-display text-2xl font-semibold tracking-tight text-[#176B45] dark:text-[#48B884] sm:text-3xl">
                 {t('home.recentApprovedTitle')}
               </h2>
-              <p className="mt-1.5 text-sm leading-relaxed text-[#52525B] dark:text-stone-400">
+              <p className="mt-1.5 text-sm leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
                 {t('home.recentApprovedSubtitle')}
               </p>
             </div>
@@ -365,24 +369,24 @@ export function HomePage() {
                 <Card key={req.id}>
                   <CardContent className="space-y-3 pt-6">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-mono font-semibold text-[#065F46] dark:text-emerald-400">
+                      <span className="font-mono font-semibold text-[#176B45] dark:text-[#48B884]">
                         {req.referenceTicket}
                       </span>
-                      <span className="inline-flex items-center gap-1 font-medium text-[#047857] dark:text-emerald-300">
+                      <span className="inline-flex items-center gap-1 font-medium text-[#176B45] dark:text-[#48B884]">
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         {t(`statuses.${req.status}`)}
                       </span>
                     </div>
 
-                    <div className="text-sm font-semibold text-[#18181B] dark:text-stone-100">
+                    <div className="text-sm font-semibold text-[#202A25] dark:text-[#F2F6F3]">
                       {t(`categories.${req.category}`)} · {req.wilaya}
                     </div>
 
-                    <div className="flex items-center justify-between border-t border-[#E4E4E7] pt-3 text-xs dark:border-stone-800">
-                      <span className="font-semibold text-[#065F46] dark:text-emerald-400 tabular-nums">
+                    <div className="flex items-center justify-between border-t border-[#DCE5DF] pt-3 text-xs dark:border-[#25382F]">
+                      <span className="font-semibold text-[#176B45] dark:text-[#48B884] tabular-nums">
                         {formatDzd(req.requestedAmountDzd, locale)}
                       </span>
-                      <span className="font-mono text-[#52525B] dark:text-stone-400 tabular-nums">
+                      <span className="font-mono text-[#526058] dark:text-[#B4C4BA] tabular-nums">
                         {req.createdAt.slice(0, 10)}
                       </span>
                     </div>
@@ -395,45 +399,41 @@ export function HomePage() {
       )}
 
       {/* 5. How It Works */}
-      <section className="border-b border-[#E4E4E7] bg-white dark:border-stone-800 dark:bg-stone-900/30">
+      <section className="border-b border-[#DCE5DF] bg-white dark:border-[#25382F] dark:bg-[#0D1411]">
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold tracking-wide text-[#047857] dark:text-emerald-400">
+            <p className="text-xs font-semibold tracking-wide text-[#176B45] dark:text-[#48B884]">
               {t('howItWorks.eyebrow')}
             </p>
-            <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#065F46] dark:text-emerald-400">
+            <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#176B45] dark:text-[#48B884]">
               {t('howItWorks.title')}
             </h2>
-            <p className="mt-2 text-base leading-relaxed text-[#52525B] dark:text-stone-400">
+            <p className="mt-2 text-base leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
               {t('howItWorks.subtitle')}
             </p>
           </div>
 
-          <div className="mt-10 grid grid-cols-1 gap-8 border-t border-[#E4E4E7] pt-10 dark:border-stone-800 md:grid-cols-3">
-            <div className="space-y-3 rounded-xl border border-[#E4E4E7] bg-[#FAFAF9] p-6 dark:border-stone-800 dark:bg-stone-900">
-              <h3 className="text-lg font-semibold text-[#065F46] dark:text-emerald-400">
-                {t('howItWorks.step1Title')}
-              </h3>
-              <p className="text-sm leading-relaxed text-[#52525B] dark:text-stone-400">
-                {t('howItWorks.step1Body')}
-              </p>
-            </div>
-            <div className="space-y-3 rounded-xl border border-[#E4E4E7] bg-[#FAFAF9] p-6 dark:border-stone-800 dark:bg-stone-900">
-              <h3 className="text-lg font-semibold text-[#065F46] dark:text-emerald-400">
-                {t('howItWorks.step2Title')}
-              </h3>
-              <p className="text-sm leading-relaxed text-[#52525B] dark:text-stone-400">
-                {t('howItWorks.step2Body')}
-              </p>
-            </div>
-            <div className="space-y-3 rounded-xl border border-[#E4E4E7] bg-[#FAFAF9] p-6 dark:border-stone-800 dark:bg-stone-900">
-              <h3 className="text-lg font-semibold text-[#065F46] dark:text-emerald-400">
-                {t('howItWorks.step3Title')}
-              </h3>
-              <p className="text-sm leading-relaxed text-[#52525B] dark:text-stone-400">
-                {t('howItWorks.step3Body')}
-              </p>
-            </div>
+          <div className="mt-10 grid grid-cols-1 gap-6 border-t border-[#DCE5DF] pt-10 dark:border-[#25382F] md:grid-cols-3">
+            {[
+              { step: '01', title: t('howItWorks.step1Title'), body: t('howItWorks.step1Body') },
+              { step: '02', title: t('howItWorks.step2Title'), body: t('howItWorks.step2Body') },
+              { step: '03', title: t('howItWorks.step3Title'), body: t('howItWorks.step3Body') },
+            ].map((item) => (
+              <div
+                key={item.step}
+                className="space-y-3 rounded-2xl border border-[#DCE5DF] bg-[#F8FAF9] p-6 transition-shadow hover:shadow-sm dark:border-[#25382F] dark:bg-[#131E19]"
+              >
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#E8F5ED] font-mono text-xs font-bold text-[#176B45] dark:bg-[#176B45]/25 dark:text-[#48B884]">
+                  {item.step}
+                </span>
+                <h3 className="text-lg font-semibold text-[#176B45] dark:text-[#48B884]">
+                  {item.title}
+                </h3>
+                <p className="text-sm leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
+                  {item.body}
+                </p>
+              </div>
+            ))}
           </div>
         </div>
       </section>
@@ -441,57 +441,179 @@ export function HomePage() {
       {/* 6. Transparency & Impact Section (Recharts) */}
       <TransparencyImpactSection cases={cases} />
 
-      {/* 7. Testimonials */}
-      <section className="border-b border-[#E4E4E7] bg-[#FAFAF9] dark:border-stone-800 dark:bg-stone-950">
+      {/* 7. Why Choose صدقتي & Verification / Fund Lifecycle */}
+      <section className="border-b border-[#DCE5DF] bg-[#F8FAF9] dark:border-[#25382F] dark:bg-[#0D1411]">
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold tracking-wide text-[#047857] dark:text-emerald-400">
-              {t('home.testimonialsEyebrow')}
+            <p className="text-xs font-semibold tracking-wide text-[#8A5E0B] dark:text-[#D9A441]">
+              {t('home.whyChooseEyebrow')}
             </p>
-            <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#065F46] dark:text-emerald-400">
-              {t('home.testimonialsTitle')}
+            <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#176B45] dark:text-[#48B884]">
+              {t('home.whyChooseTitle')}
             </h2>
-            <p className="mt-2 text-base leading-relaxed text-[#52525B] dark:text-stone-400">
-              {t('home.testimonialsSubtitle')}
+            <p className="mt-2 text-base leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
+              {t('home.whyChooseSubtitle')}
             </p>
           </div>
 
-          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
-            {[1, 2, 3].map((idx) => (
-              <Card key={idx}>
-                <CardContent className="flex h-full flex-col justify-between space-y-5 pt-6">
-                  <div>
-                    <Quote className="h-5 w-5 text-[#065F46]/60 dark:text-emerald-400/70" />
-                    <p className="mt-3 text-sm leading-relaxed text-[#18181B] dark:text-stone-200">
-                      “{t(`home.testimonial${idx}Quote`)}”
-                    </p>
-                  </div>
-                  <div className="border-t border-[#E4E4E7] pt-4 dark:border-stone-800">
-                    <p className="text-sm font-semibold text-[#065F46] dark:text-emerald-400">
-                      {t(`home.testimonial${idx}Author`)}
-                    </p>
-                    <p className="text-xs text-[#52525B] dark:text-stone-400">
-                      {t(`home.testimonial${idx}Role`)}
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+          <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <Card>
+              <CardContent className="space-y-3 pt-6">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E8F5ED] text-[#176B45] dark:bg-[#176B45]/25 dark:text-[#48B884]">
+                  <ShieldCheck className="h-5 w-5" />
+                </div>
+                <h3 className="text-base font-semibold text-[#202A25] dark:text-[#F2F6F3]">
+                  {t('home.why1Title')}
+                </h3>
+                <p className="text-sm leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
+                  {t('home.why1Body')}
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent className="space-y-3 pt-6">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E8F5ED] text-[#176B45] dark:bg-[#176B45]/25 dark:text-[#48B884]">
+                  <LockKeyhole className="h-5 w-5" />
+                </div>
+                <h3 className="text-base font-semibold text-[#202A25] dark:text-[#F2F6F3]">
+                  {t('home.why2Title')}
+                </h3>
+                <p className="text-sm leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
+                  {t('home.why2Body')}
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent className="space-y-3 pt-6">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#D9A441]/20 text-[#8A5E0B] dark:bg-[#D9A441]/20 dark:text-[#F4D078]">
+                  <Scale className="h-5 w-5" />
+                </div>
+                <h3 className="text-base font-semibold text-[#202A25] dark:text-[#F2F6F3]">
+                  {t('home.why3Title')}
+                </h3>
+                <p className="text-sm leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
+                  {t('home.why3Body')}
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent className="space-y-3 pt-6">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E8F5ED] text-[#176B45] dark:bg-[#176B45]/25 dark:text-[#48B884]">
+                  <FileCheck2 className="h-5 w-5" />
+                </div>
+                <h3 className="text-base font-semibold text-[#202A25] dark:text-[#F2F6F3]">
+                  {t('home.why4Title')}
+                </h3>
+                <p className="text-sm leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
+                  {t('home.why4Body')}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Honest 4-Stage Verification & Fund Custody Lifecycle */}
+          <div className="mt-12 rounded-2xl border border-[#DCE5DF] bg-white p-6 shadow-xs dark:border-[#25382F] dark:bg-[#131E19] sm:p-8">
+            <div className="flex flex-col justify-between gap-4 border-b border-[#DCE5DF] pb-5 dark:border-[#25382F] sm:flex-row sm:items-end">
+              <div>
+                <p className="text-xs font-semibold tracking-wide text-[#176B45] dark:text-[#48B884]">
+                  {t('lifecycle.eyebrow')}
+                </p>
+                <h3 className="mt-1 font-display text-2xl font-semibold text-[#202A25] dark:text-[#F2F6F3]">
+                  {t('lifecycle.title')}
+                </h3>
+              </div>
+              <Link
+                to="/transparency"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#176B45] hover:underline dark:text-[#48B884] whitespace-nowrap shrink-0"
+              >
+                {t('transparency.viewFullLedger')}
+                <ArrowRight className="h-4 w-4 rtl:rotate-180" />
+              </Link>
+            </div>
+
+            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] p-4 dark:border-[#25382F] dark:bg-[#0D1411]">
+                <div className="flex items-center justify-between">
+                  <Clock className="h-4 w-4 text-[#8A5E0B] dark:text-[#D9A441]" />
+                  <span className="font-mono text-xs font-semibold text-[#526058] dark:text-[#B4C4BA]">
+                    01
+                  </span>
+                </div>
+                <h4 className="mt-3 text-sm font-semibold text-[#202A25] dark:text-[#F2F6F3]">
+                  {t('lifecycle.stage1Title')}
+                </h4>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
+                  {t('lifecycle.stage1Body')}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] p-4 dark:border-[#25382F] dark:bg-[#0D1411]">
+                <div className="flex items-center justify-between">
+                  <ShieldCheck className="h-4 w-4 text-[#176B45] dark:text-[#48B884]" />
+                  <span className="font-mono text-xs font-semibold text-[#526058] dark:text-[#B4C4BA]">
+                    02
+                  </span>
+                </div>
+                <h4 className="mt-3 text-sm font-semibold text-[#202A25] dark:text-[#F2F6F3]">
+                  {t('lifecycle.stage2Title')}
+                </h4>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
+                  {t('lifecycle.stage2Body')}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] p-4 dark:border-[#25382F] dark:bg-[#0D1411]">
+                <div className="flex items-center justify-between">
+                  <CheckCircle2 className="h-4 w-4 text-[#176B45] dark:text-[#48B884]" />
+                  <span className="font-mono text-xs font-semibold text-[#526058] dark:text-[#B4C4BA]">
+                    03
+                  </span>
+                </div>
+                <h4 className="mt-3 text-sm font-semibold text-[#202A25] dark:text-[#F2F6F3]">
+                  {t('lifecycle.stage3Title')}
+                </h4>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
+                  {t('lifecycle.stage3Body')}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] p-4 dark:border-[#25382F] dark:bg-[#0D1411]">
+                <div className="flex items-center justify-between">
+                  <ClipboardCheck className="h-4 w-4 text-[#176B45] dark:text-[#48B884]" />
+                  <span className="font-mono text-xs font-semibold text-[#526058] dark:text-[#B4C4BA]">
+                    04
+                  </span>
+                </div>
+                <h4 className="mt-3 text-sm font-semibold text-[#202A25] dark:text-[#F2F6F3]">
+                  {t('lifecycle.stage4Title')}
+                </h4>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
+                  {t('lifecycle.stage4Body')}
+                </p>
+              </div>
+            </div>
+
+            <p className="mt-5 rounded-xl border border-[#DCE5DF] bg-[#E8F5ED]/60 px-4 py-3 text-xs leading-relaxed text-[#202A25] dark:border-[#25382F] dark:bg-[#176B45]/15 dark:text-[#E8F5ED]">
+              {t('lifecycle.custodyNotice')}
+            </p>
           </div>
         </div>
       </section>
 
       {/* 8. Verified Operational Baseline Statistics */}
-      <section className="bg-[#064E3B] text-white dark:bg-stone-900">
+      <section className="bg-[#124D33] text-white dark:bg-[#0B1912]">
         <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8 lg:py-16">
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold tracking-wide text-[#A7F3D0]">
+            <p className="text-xs font-semibold tracking-wide text-[#F4D078]">
               {t('impact.eyebrow')}
             </p>
             <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-white">
               {t('impact.title')}
             </h2>
-            <p className="mt-2 text-base leading-relaxed text-[#D1FAE5]">
+            <p className="mt-2 text-base leading-relaxed text-[#E8F5ED]">
               {t('impact.subtitle')}
             </p>
           </div>
@@ -501,25 +623,25 @@ export function HomePage() {
               <p className="font-display text-4xl font-semibold text-white tabular-nums">
                 {t('impact.stat1Value')}
               </p>
-              <p className="mt-2 text-sm text-[#D1FAE5]">{t('impact.stat1Label')}</p>
+              <p className="mt-2 text-sm text-[#E8F5ED]">{t('impact.stat1Label')}</p>
             </div>
             <div>
               <p className="font-display text-4xl font-semibold text-white tabular-nums">
                 {t('impact.stat2Value')}
               </p>
-              <p className="mt-2 text-sm text-[#D1FAE5]">{t('impact.stat2Label')}</p>
+              <p className="mt-2 text-sm text-[#E8F5ED]">{t('impact.stat2Label')}</p>
             </div>
             <div>
               <p className="font-display text-4xl font-semibold text-white tabular-nums">
                 {liveStats.totalDonorsCount}
               </p>
-              <p className="mt-2 text-sm text-[#D1FAE5]">{t('home.totalDonorsLabel')}</p>
+              <p className="mt-2 text-sm text-[#E8F5ED]">{t('home.totalDonorsLabel')}</p>
             </div>
             <div>
               <p className="font-display text-4xl font-semibold text-white tabular-nums">
                 {liveStats.verifiedCampaignsCount}
               </p>
-              <p className="mt-2 text-sm text-[#D1FAE5]">{t('impact.stat4Label')}</p>
+              <p className="mt-2 text-sm text-[#E8F5ED]">{t('impact.stat4Label')}</p>
             </div>
           </div>
         </div>

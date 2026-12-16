@@ -81,12 +81,12 @@ export function BeneficiaryDashboardPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
-      <div className="flex flex-col justify-between gap-4 border-b border-[#E4E4E7] pb-6 dark:border-stone-800 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-4 border-b border-[#DCE5DF] pb-6 dark:border-[#25382F] sm:flex-row sm:items-center">
         <div>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#065F46] dark:text-emerald-400">
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#176B45] dark:text-[#48B884]">
             {t('dashboards.beneficiaryTitle')}
           </h1>
-          <p className="mt-1.5 text-sm text-[#52525B] dark:text-stone-400">
+          <p className="mt-1.5 text-sm text-[#526058] dark:text-[#B4C4BA]">
             {t('dashboards.beneficiarySubtitle')}
           </p>
         </div>
@@ -113,9 +113,9 @@ export function BeneficiaryDashboardPage() {
       </div>
 
       {!isSessionRestoring && !user && (
-        <div className="mt-6 rounded-xl border border-[#E4E4E7] bg-[#F4F4F5] p-4 text-sm text-[#18181B] dark:border-stone-800 dark:bg-stone-900 dark:text-stone-200">
+        <div className="mt-6 rounded-xl border border-[#DCE5DF] bg-[#EFF4F1] p-4 text-sm text-[#202A25] dark:border-[#25382F] dark:bg-[#131E19] dark:text-[#F2F6F3]">
           {t('dashboards.authRequired')}{' '}
-          <Link to="/login" className="font-semibold text-[#065F46] underline dark:text-emerald-400">
+          <Link to="/login" className="font-semibold text-[#176B45] underline dark:text-[#48B884]">
             {t('nav.signIn')}
           </Link>
         </div>
@@ -128,10 +128,10 @@ export function BeneficiaryDashboardPage() {
         </CardHeader>
         <CardContent>
           {loading ? (
-            <p className="text-sm text-[#52525B] dark:text-stone-400">Loading...</p>
+            <p className="text-sm text-[#526058] dark:text-[#B4C4BA]">Loading...</p>
           ) : requests.length === 0 ? (
             <div className="space-y-4 py-6 text-center">
-              <p className="text-sm text-[#52525B] dark:text-stone-400">
+              <p className="text-sm text-[#526058] dark:text-[#B4C4BA]">
                 {t('dashboards.noRequests')}
               </p>
               <Button asChild>
@@ -139,7 +139,7 @@ export function BeneficiaryDashboardPage() {
               </Button>
             </div>
           ) : (
-            <ul className="divide-y divide-[#E4E4E7] dark:divide-stone-800">
+            <ul className="divide-y divide-[#DCE5DF] dark:divide-[#25382F]">
               {requests.map((req) => {
                 const stageIndex = getStageIndex(req.status);
                 const isRejected = req.status === 'rejected';
@@ -148,8 +148,8 @@ export function BeneficiaryDashboardPage() {
                   <li key={req.id} className="space-y-4 py-5 first:pt-0 last:pb-0">
                     <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                       <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#52525B] dark:text-stone-400">
-                          <span className="font-mono font-semibold text-[#065F46] dark:text-emerald-400">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#526058] dark:text-[#B4C4BA]">
+                          <span className="font-mono font-semibold text-[#176B45] dark:text-[#48B884]">
                             {req.referenceTicket}
                           </span>
                           <span aria-hidden="true">·</span>
@@ -157,20 +157,20 @@ export function BeneficiaryDashboardPage() {
                           <span aria-hidden="true">·</span>
                           <span>{t(`categories.${req.category}`)}</span>
                         </div>
-                        <p className="text-sm font-medium text-[#18181B] dark:text-stone-100">
+                        <p className="text-sm font-medium text-[#202A25] dark:text-[#F2F6F3]">
                           {req.situationSummary}
                         </p>
                       </div>
 
                       <div className="flex shrink-0 flex-col items-start gap-1 text-sm tabular-nums sm:items-end">
-                        <span className="font-semibold text-[#18181B] dark:text-stone-100">
+                        <span className="font-semibold text-[#202A25] dark:text-[#F2F6F3]">
                           {formatDzd(req.requestedAmountDzd, locale)}
                         </span>
                         <span
                           className={`text-xs font-semibold ${
                             isRejected
                               ? 'text-[#991B1B] dark:text-red-400'
-                              : 'text-[#065F46] dark:text-emerald-400'
+                              : 'text-[#176B45] dark:text-[#48B884]'
                           }`}
                         >
                           {t(`statuses.${req.status}`)}
@@ -185,7 +185,7 @@ export function BeneficiaryDashboardPage() {
                         <span>{t('requestAid.stageRejected')}</span>
                       </div>
                     ) : (
-                      <div className="rounded-lg border border-[#E4E4E7] bg-[#FAFAF9] p-3.5 dark:border-stone-800 dark:bg-stone-900">
+                      <div className="rounded-lg border border-[#DCE5DF] bg-[#F8FAF9] p-3.5 dark:border-[#25382F] dark:bg-[#131E19]">
                         <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                           {stageLabels.map((label, idx) => {
                             const reached = idx <= stageIndex;
@@ -194,15 +194,15 @@ export function BeneficiaryDashboardPage() {
                                 <div
                                   className={`h-1.5 w-full rounded-full ${
                                     reached
-                                      ? 'bg-[#065F46] dark:bg-emerald-500'
-                                      : 'bg-[#E4E4E7] dark:bg-stone-700'
+                                      ? 'bg-[#176B45] dark:bg-[#228B5B]'
+                                      : 'bg-[#DCE5DF] dark:bg-[#25382F]'
                                   }`}
                                 />
                                 <p
                                   className={`flex items-center gap-1 text-[11px] leading-tight ${
                                     reached
-                                      ? 'font-semibold text-[#065F46] dark:text-emerald-400'
-                                      : 'text-[#52525B] dark:text-stone-400'
+                                      ? 'font-semibold text-[#176B45] dark:text-[#48B884]'
+                                      : 'text-[#526058] dark:text-[#B4C4BA]'
                                   }`}
                                 >
                                   {reached && <CheckCircle2 className="h-3 w-3 shrink-0" />}
@@ -216,10 +216,10 @@ export function BeneficiaryDashboardPage() {
                     )}
 
                     {/* Masked Payout Account & Linked Public Campaign */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#52525B] dark:text-stone-400">
+                    <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#526058] dark:text-[#B4C4BA]">
                       {req.maskedPayoutAccount ? (
                         <span className="inline-flex items-center gap-1.5 font-mono" dir="ltr">
-                          <LockKeyhole className="h-3.5 w-3.5 text-[#065F46] dark:text-emerald-400" />
+                          <LockKeyhole className="h-3.5 w-3.5 text-[#176B45] dark:text-[#48B884]" />
                           <span>
                             {t('requestAid.maskedPayout')}: {(req.payoutMethod || 'ccp').toUpperCase()}{' '}
                             {req.maskedPayoutAccount}
@@ -232,7 +232,7 @@ export function BeneficiaryDashboardPage() {
                       {req.linkedCaseId && (
                         <Link
                           to={`/campaigns/${req.linkedCaseId}`}
-                          className="inline-flex items-center gap-1 font-semibold text-[#065F46] hover:underline dark:text-emerald-400"
+                          className="inline-flex items-center gap-1 font-semibold text-[#176B45] hover:underline dark:text-[#48B884]"
                         >
                           <ShieldCheck className="h-3.5 w-3.5" />
                           {t('requestAid.viewCampaignLink')}
@@ -259,13 +259,13 @@ export function BeneficiaryDashboardPage() {
           </div>
 
           {transfers.length === 0 ? (
-            <p className="py-4 text-sm text-[#52525B] dark:text-stone-400">
+            <p className="py-4 text-sm text-[#526058] dark:text-[#B4C4BA]">
               {t('requestAid.noTransfersYet')}
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-start text-sm">
-                <thead className="border-b border-[#E4E4E7] text-xs uppercase text-[#52525B] dark:border-stone-800 dark:text-stone-400">
+                <thead className="border-b border-[#DCE5DF] text-xs uppercase text-[#526058] dark:border-[#25382F] dark:text-[#B4C4BA]">
                   <tr>
                     <th className="py-2.5 text-start">{t('requestAid.transferRef')}</th>
                     <th className="py-2.5 text-start">{t('requestAid.maskedPayout')}</th>
@@ -274,10 +274,10 @@ export function BeneficiaryDashboardPage() {
                     <th className="py-2.5 text-end">{t('discover.receiptDate')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E4E4E7] dark:divide-stone-800">
+                <tbody className="divide-y divide-[#DCE5DF] dark:divide-[#25382F]">
                   {transfers.map((trf) => (
                     <tr key={trf.id}>
-                      <td className="py-3 font-mono text-xs font-semibold text-[#065F46] dark:text-emerald-400">
+                      <td className="py-3 font-mono text-xs font-semibold text-[#176B45] dark:text-[#48B884]">
                         {trf.referenceCode}
                       </td>
                       <td className="py-3 font-mono text-xs" dir="ltr">
@@ -286,10 +286,10 @@ export function BeneficiaryDashboardPage() {
                       <td className="py-3 text-end font-semibold tabular-nums">
                         {formatDzd(trf.amountDzd, locale)}
                       </td>
-                      <td className="py-3 text-end text-xs font-semibold text-[#065F46] dark:text-emerald-400">
+                      <td className="py-3 text-end text-xs font-semibold text-[#176B45] dark:text-[#48B884]">
                         {t(`statuses.${trf.status}`)}
                       </td>
-                      <td className="py-3 text-end font-mono text-xs text-[#52525B] dark:text-stone-400">
+                      <td className="py-3 text-end font-mono text-xs text-[#526058] dark:text-[#B4C4BA]">
                         {trf.createdAt.slice(0, 10)}
                       </td>
                     </tr>

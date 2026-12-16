@@ -122,13 +122,13 @@ export function ContactFaqPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-12 px-4 py-12 sm:px-6 lg:px-8">
       <div className="max-w-2xl">
-        <p className="text-xs font-semibold tracking-wide text-[#A16207] dark:text-amber-400">
+        <p className="text-xs font-semibold tracking-wide text-[#8A5E0B] dark:text-[#D9A441]">
           {t('contactFaq.eyebrow')}
         </p>
-        <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#065F46] dark:text-emerald-400 sm:text-4xl">
+        <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#176B45] dark:text-[#48B884] sm:text-4xl">
           {t('contactFaq.title')}
         </h1>
-        <p className="mt-3 text-base leading-relaxed text-[#57534E] dark:text-stone-400">
+        <p className="mt-3 text-base leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
           {t('contactFaq.subtitle')}
         </p>
       </div>
@@ -186,7 +186,7 @@ export function ContactFaqPage() {
               </div>
 
               {ticketId && (
-                <div className="flex items-center gap-2 rounded-lg border border-[#065F46]/30 bg-[#ECFDF5] p-3 text-xs font-medium text-[#065F46] dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                <div className="flex items-center gap-2 rounded-lg border border-[#176B45]/30 bg-[#E8F5ED] p-3 text-xs font-medium text-[#176B45] dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
                   <MailCheck className="h-4 w-4 shrink-0" />
                   <span>
                     {t('contactFaq.sendSuccess')} <strong className="font-mono">{ticketId}</strong>
@@ -210,7 +210,7 @@ export function ContactFaqPage() {
           <CardHeader>
             <CardTitle className="text-lg">{t('contactFaq.faqTitle')}</CardTitle>
           </CardHeader>
-          <CardContent className="divide-y divide-[#E2DDD3] dark:divide-stone-800">
+          <CardContent className="divide-y divide-[#DCE5DF] dark:divide-[#25382F]">
             {FAQ_ITEMS[locale].map((item, idx) => {
               const isOpen = openFaq === idx;
               return (
@@ -219,17 +219,17 @@ export function ContactFaqPage() {
                     type="button"
                     aria-expanded={isOpen}
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    className="flex w-full items-center justify-between gap-4 text-start text-sm font-semibold text-[#1C1917] dark:text-stone-100 cursor-pointer"
+                    className="flex w-full items-center justify-between gap-4 text-start text-sm font-semibold text-[#202A25] dark:text-[#F2F6F3] cursor-pointer"
                   >
                     <span>{item.q}</span>
                     <ChevronDown
                       className={`h-4 w-4 shrink-0 transition-transform ${
-                        isOpen ? 'rotate-180 text-[#065F46] dark:text-emerald-400' : ''
+                        isOpen ? 'rotate-180 text-[#176B45] dark:text-[#48B884]' : ''
                       }`}
                     />
                   </button>
                   {isOpen && (
-                    <p className="mt-2 text-sm leading-relaxed text-[#57534E] dark:text-stone-400">
+                    <p className="mt-2 text-sm leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
                       {item.a}
                     </p>
                   )}
@@ -245,11 +245,11 @@ export function ContactFaqPage() {
         <Card id="privacy-section" className="scroll-mt-24">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <ShieldCheck className="h-4 w-4 text-[#065F46] dark:text-emerald-400" />
+              <ShieldCheck className="h-4 w-4 text-[#176B45] dark:text-[#48B884]" />
               {t('contactFaq.privacyTitle')}
             </CardTitle>
           </CardHeader>
-          <CardContent className="text-xs leading-relaxed text-[#57534E] dark:text-stone-400">
+          <CardContent className="text-xs leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
             All personal contact details, national references, and uploaded verification documents are
             stored in access-restricted private tables and folders. Public campaign pages expose only
             anonymized reference codes, wilaya regions, and verified summaries.
@@ -260,7 +260,7 @@ export function ContactFaqPage() {
           <CardHeader>
             <CardTitle className="text-base">{t('contactFaq.termsTitle')}</CardTitle>
           </CardHeader>
-          <CardContent className="text-xs leading-relaxed text-[#57534E] dark:text-stone-400">
+          <CardContent className="text-xs leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
             Campaign organizers must obtain administrator verification prior to launching public
             fundraisers. Misrepresentation or falsified supporting records leads to immediate account
             suspension and audit review.
@@ -271,7 +271,7 @@ export function ContactFaqPage() {
           <CardHeader>
             <CardTitle className="text-base">{t('contactFaq.guidelinesTitle')}</CardTitle>
           </CardHeader>
-          <CardContent className="text-xs leading-relaxed text-[#57534E] dark:text-stone-400">
+          <CardContent className="text-xs leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
             Zakat allocations are strictly directed to eligible categories without administrative
             deductions. Every contribution issues a numbered receipt and updates live platform
             transparency metrics.

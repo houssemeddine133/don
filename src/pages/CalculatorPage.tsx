@@ -34,13 +34,13 @@ export function CalculatorPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
       <div className="max-w-2xl">
-        <p className="text-xs font-semibold uppercase tracking-widest text-[#065F46] dark:text-emerald-400">
+        <p className="text-xs font-semibold uppercase tracking-widest text-[#176B45] dark:text-[#48B884]">
           {t('calculator.eyebrow')}
         </p>
-        <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#1C1917] dark:text-stone-100 sm:text-4xl">
+        <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#202A25] dark:text-[#F2F6F3] sm:text-4xl">
           {t('calculator.title')}
         </h1>
-        <p className="mt-3 text-base leading-relaxed text-[#57534E] dark:text-stone-400">
+        <p className="mt-3 text-base leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
           {t('calculator.subtitle')}
         </p>
       </div>
@@ -119,20 +119,20 @@ export function CalculatorPage() {
           </CardContent>
         </Card>
 
-        <Card className="border-[#1C1917] bg-[#1C1917] text-white dark:border-stone-800 dark:bg-stone-900 lg:col-span-5">
+        <Card className="border-[#176B45] bg-[#124D33] text-white dark:border-[#25382F] dark:bg-[#131E19] lg:col-span-5">
           <CardHeader>
             <CardTitle className="text-white">{t('calculator.summaryTitle')}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="flex items-center justify-between border-b border-white/15 pb-3 text-sm">
-              <span className="text-[#D6CFC3]">{t('calculator.grossAssets')}</span>
+              <span className="text-[#E8F5ED]">{t('calculator.grossAssets')}</span>
               <span className="font-mono font-medium tabular-nums">
                 {formatDzd(result.grossZakatableAssetsDzd, locale)}
               </span>
             </div>
 
             <div className="flex items-center justify-between border-b border-white/15 pb-3 text-sm">
-              <span className="text-[#D6CFC3]">{t('calculator.netAssets')}</span>
+              <span className="text-[#E8F5ED]">{t('calculator.netAssets')}</span>
               <span className="font-mono font-medium tabular-nums">
                 {formatDzd(result.netZakatableAssetsDzd, locale)}
               </span>
@@ -140,14 +140,14 @@ export function CalculatorPage() {
 
             <div className="rounded-lg bg-white/10 p-3.5 text-sm">
               {result.isAboveNisab ? (
-                <span className="font-medium text-[#6EE7B7]">{t('calculator.statusAbove')}</span>
+                <span className="font-medium text-[#F4D078]">{t('calculator.statusAbove')}</span>
               ) : (
-                <span className="font-medium text-[#D6CFC3]">{t('calculator.statusBelow')}</span>
+                <span className="font-medium text-[#E8F5ED]">{t('calculator.statusBelow')}</span>
               )}
             </div>
 
             <div className="pt-2">
-              <p className="text-xs uppercase tracking-wider text-[#D6CFC3]">
+              <p className="text-xs uppercase tracking-wider text-[#E8F5ED]">
                 {t('calculator.zakatDue')}
               </p>
               <p className="mt-1 font-display text-4xl font-semibold text-white tabular-nums">
@@ -155,7 +155,11 @@ export function CalculatorPage() {
               </p>
             </div>
 
-            <Button asChild size="lg" className="w-full">
+            <Button
+              asChild
+              size="lg"
+              className="w-full bg-[#D9A441] text-[#202A25] hover:bg-[#C69334] font-semibold"
+            >
               <Link to="/discover">
                 {t('calculator.allocateCta')}
                 <ArrowRight className="h-4 w-4 rtl:rotate-180" />

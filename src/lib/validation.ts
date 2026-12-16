@@ -100,8 +100,57 @@ export const FEEDBACK_NAME_MAX_LENGTH = 80;
 export const FEEDBACK_MESSAGE_MIN_LENGTH = 5;
 export const FEEDBACK_MESSAGE_MAX_LENGTH = 1000;
 
+export const MAX_UPLOAD_SIZE_BYTES = 2 * 1024 * 1024;
+export const ALLOWED_IMAGE_UPLOAD_MIME_TYPES: readonly string[] = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+];
+export const ALLOWED_DOC_UPLOAD_MIME_TYPES: readonly string[] = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+];
+
 export const DEMO_TRANSFER_NOTICE =
   'DEMO MODE — Simulated Transfer (No real bank/CCP disbursement executed)';
+
+export function validateUploadFileMeta(input: {
+  mimeType: string;
+  sizeBytes: number;
+  scope?: 'public_image' | 'private_doc';
+}): string | null {
+  const allowed =
+    input.scope === 'public_image'
+      ? ALLOWED_IMAGE_UPLOAD_MIME_TYPES
+      : ALLOWED_DOC_UPLOAD_MIME_TYPES;
+  if (!allowed.includes(input.mimeType)) {
+    return 'validation.fileInvalidType';
+  }
+  if (!Number.isFinite(input.sizeBytes) || input.sizeBytes <= 0 || input.sizeBytes > MAX_UPLOAD_SIZE_BYTES) {
+    return 'validation.fileTooLarge';
+  }
+  return null;
+}
+
+export function formatAssistanceLocation(input: {
+  country?: string;
+  wilaya?: string;
+  city?: string;
+}): string {
+  const country = (input.country || 'Algeria').trim();
+  const wilaya = (input.wilaya || '').trim();
+  const city = (input.city || '').trim();
+  if (country && country !== 'Algeria') {
+    if (city) return `${country} — ${city}`.slice(0, 120);
+    return (wilaya || country).slice(0, 120);
+  }
+  if (city) {
+    return `${wilaya || 'Algeria'} — ${city}`.slice(0, 120);
+  }
+  return (wilaya || 'Algiers').slice(0, 120);
+}
 
 export interface ValidationErrors {
   [field: string]: string;
@@ -258,8 +307,21 @@ export function validateAssistanceRequest(input: AssistanceRequestInput): Valida
   if (!ALLOWED_CATEGORIES.includes(input.category)) {
     errors.category = 'validation.categoryRequired';
   }
-  if (!input.wilaya || !ALGERIA_WILAYAS.includes(input.wilaya)) {
-    errors.wilaya = 'validation.wilayaRequired';
+  const country = (input.country || 'Algeria').trim();
+  if (input.country !== undefined && !SUPPORTED_COUNTRIES.includes(country)) {
+    errors.country = 'validation.countryRequired';
+  }
+  if (country === 'Algeria') {
+    if (!input.wilaya || !ALGERIA_WILAYAS.includes(input.wilaya)) {
+      errors.wilaya = 'validation.wilayaRequired';
+    }
+  } else if (!input.wilaya || input.wilaya.trim().length < 2) {
+    if (!input.city || input.city.trim().length < 2) {
+      errors.wilaya = 'validation.wilayaRequired';
+    }
+  }
+  if (input.city !== undefined && input.city.trim().length < 2) {
+    errors.city = 'validation.cityRequired';
   }
   if (
     !Number.isFinite(input.requestedAmountDzd) ||

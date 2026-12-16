@@ -15,7 +15,7 @@ const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      'fixed inset-0 z-50 bg-[#1C1917]/50 backdrop-blur-[2px] transition-opacity',
+      'fixed inset-0 z-50 bg-[#202A25]/50 backdrop-blur-[2px] transition-opacity',
       className
     )}
     {...props}
@@ -32,7 +32,7 @@ const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        'fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-[#E2DDD3] bg-white p-6 shadow-xl focus:outline-none dark:border-[#273831] dark:bg-[#151F1B] dark:text-[#F5F2EB]',
+        'fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[#DCE5DF] bg-white p-6 shadow-xl focus:outline-none dark:border-[#25382F] dark:bg-[#131E19] dark:text-[#F2F6F3]',
         className
       )}
       {...props}
@@ -40,7 +40,7 @@ const DialogContent = React.forwardRef<
       {children}
       <DialogPrimitive.Close
         aria-label="Close dialog"
-        className="absolute end-4 top-4 rounded-md p-1.5 text-[#57534E] hover:bg-[#EDE8DF] hover:text-[#1C1917] dark:text-[#B8C2BD] dark:hover:bg-[#1D2B25] dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#065F46]"
+        className="absolute end-4 top-4 rounded-md p-1.5 text-[#526058] hover:bg-[#EFF4F1] hover:text-[#202A25] dark:text-[#B4C4BA] dark:hover:bg-[#192821] dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#176B45]"
       >
         <X className="h-4 w-4" />
       </DialogPrimitive.Close>
@@ -59,7 +59,7 @@ const DialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn('text-lg font-semibold leading-snug text-[#1C1917] dark:text-[#F5F2EB]', className)}
+    className={cn('text-lg font-semibold leading-snug text-[#202A25] dark:text-[#F2F6F3]', className)}
     {...props}
   />
 ));
@@ -71,7 +71,7 @@ const DialogDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn('text-sm text-[#57534E] dark:text-[#B8C2BD] leading-relaxed', className)}
+    className={cn('text-sm text-[#526058] dark:text-[#B4C4BA] leading-relaxed', className)}
     {...props}
   />
 ));

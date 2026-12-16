@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Printer, ShieldCheck } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, Printer, ShieldCheck } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -144,7 +144,7 @@ export function PledgeDialog({ selectedCase, onClose, onPledgeSuccess }: PledgeD
         {selectedCase && (
           <>
             <DialogHeader>
-              <div className="text-xs font-mono font-semibold text-[#065F46] dark:text-emerald-400">
+              <div className="text-xs font-mono font-semibold text-[#176B45] dark:text-[#48B884]">
                 {selectedCase.publicCode} · {selectedCase.wilaya}
               </div>
               <DialogTitle>{t('discover.pledgeModalTitle')}</DialogTitle>
@@ -153,93 +153,110 @@ export function PledgeDialog({ selectedCase, onClose, onPledgeSuccess }: PledgeD
 
             {receipt ? (
               <div className="mt-5 space-y-4">
-                <div className="rounded-xl border border-[#065F46]/30 bg-[#ECFDF5] p-4 dark:border-emerald-800 dark:bg-emerald-950/50">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-[#065F46] dark:text-emerald-300">
-                    <CheckCircle2 className="h-5 w-5" />
-                    {t('discover.pledgeRecorded')}
-                  </div>
-                  {providerMessage && (
-                    <p className="mt-1.5 text-xs leading-relaxed text-[#047857] dark:text-emerald-200/90">
-                      {providerMessage}
+                {receipt.status === 'pending_gateway' ? (
+                  <div className="rounded-xl border border-amber-400/70 bg-amber-50 p-4 dark:border-amber-700/70 dark:bg-amber-950/40">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-amber-950 dark:text-amber-200">
+                      <Clock className="h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
+                      {t('discover.pledgePendingGatewayTitle')}
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-amber-900 dark:text-amber-100/90">
+                      {providerMessage || t('discover.pledgePendingGatewayBody')}
                     </p>
-                  )}
-                </div>
-
-                {(receipt.isDemo || receipt.paymentMode === 'demo' || demoNotice) && (
-                  <div
-                    role="status"
-                    className="flex items-center gap-2 rounded-lg border border-amber-400/70 bg-amber-50 px-3.5 py-2.5 text-xs font-bold text-amber-950 dark:border-amber-700/70 dark:bg-amber-950/50 dark:text-amber-100"
-                  >
-                    <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
-                    <span dir="ltr">{demoNotice || DEMO_PAYMENT_NOTICE}</span>
+                  </div>
+                ) : receipt.isDemo || receipt.paymentMode === 'demo' || demoNotice ? (
+                  <div className="rounded-xl border border-amber-400/70 bg-amber-50 p-4 dark:border-amber-700/70 dark:bg-amber-950/40">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-amber-950 dark:text-amber-200">
+                      <AlertCircle className="h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
+                      {t('discover.demoReceiptNoticeTitle')}
+                    </div>
+                    <p className="mt-1.5 text-xs font-semibold leading-relaxed text-amber-900 dark:text-amber-100" dir="ltr">
+                      {demoNotice || DEMO_PAYMENT_NOTICE}
+                    </p>
+                    {providerMessage && (
+                      <p className="mt-1 text-xs leading-relaxed text-amber-900/90 dark:text-amber-200/90">
+                        {providerMessage}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-[#176B45]/30 bg-[#E8F5ED] p-4 dark:border-[#25382F] dark:bg-[#176B45]/20">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-[#176B45] dark:text-[#48B884]">
+                      <CheckCircle2 className="h-5 w-5" />
+                      {t('discover.pledgeRecorded')}
+                    </div>
+                    {providerMessage && (
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#202A25] dark:text-[#E8F5ED]">
+                        {providerMessage}
+                      </p>
+                    )}
                   </div>
                 )}
 
                 {/* Printable Receipt Card */}
-                <div className="rounded-xl border border-[#E2DDD3] bg-[#F7F4EE] p-5 text-sm dark:border-stone-700 dark:bg-stone-900">
-                  <div className="flex items-center justify-between border-b border-[#D6CFC3] pb-3 dark:border-stone-700">
-                    <span className="font-display font-semibold text-[#1C1917] dark:text-stone-100">
+                <div className="rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] p-5 text-sm dark:border-[#25382F] dark:bg-[#0D1411]">
+                  <div className="flex items-center justify-between border-b border-[#DCE5DF] pb-3 dark:border-[#25382F]">
+                    <span className="font-display font-semibold text-[#202A25] dark:text-[#F2F6F3]">
                       {t('discover.receiptTitle')}
                     </span>
-                    <span className="font-mono text-xs font-semibold text-[#065F46] dark:text-emerald-400">
+                    <span className="font-mono text-xs font-semibold text-[#176B45] dark:text-[#48B884]">
                       {receipt.receiptNumber}
                     </span>
                   </div>
 
                   <dl className="mt-3 space-y-2 text-xs">
                     <div className="flex justify-between">
-                      <dt className="text-[#57534E] dark:text-stone-400">
+                      <dt className="text-[#526058] dark:text-[#B4C4BA]">
                         {t('discover.receiptCase')}
                       </dt>
-                      <dd className="font-mono font-medium text-[#1C1917] dark:text-stone-100">
+                      <dd className="font-mono font-medium text-[#202A25] dark:text-[#F2F6F3]">
                         {receipt.caseCode}
                       </dd>
                     </div>
                     <div className="flex justify-between">
-                      <dt className="text-[#57534E] dark:text-stone-400">
+                      <dt className="text-[#526058] dark:text-[#B4C4BA]">
                         {t('discover.receiptAmount')}
                       </dt>
-                      <dd className="font-semibold text-[#065F46] dark:text-emerald-400 tabular-nums">
+                      <dd className="font-semibold text-[#176B45] dark:text-[#48B884] tabular-nums">
                         {formatDzd(receipt.amountDzd, locale)}
                       </dd>
                     </div>
                     <div className="flex justify-between">
-                      <dt className="text-[#57534E] dark:text-stone-400">
+                      <dt className="text-[#526058] dark:text-[#B4C4BA]">
                         {t('discover.receiptMethod')}
                       </dt>
-                      <dd className="font-medium text-[#1C1917] dark:text-stone-100">
+                      <dd className="font-medium text-[#202A25] dark:text-[#F2F6F3]">
                         {t(`discover.paymentMethods.${receipt.paymentMethod}`)}
                       </dd>
                     </div>
                     {receipt.gatewayReference && (
                       <div className="flex justify-between">
-                        <dt className="text-[#57534E] dark:text-stone-400">
+                        <dt className="text-[#526058] dark:text-[#B4C4BA]">
                           {t('discover.receiptGatewayRef')}
                         </dt>
-                        <dd className="font-mono text-[#1C1917] dark:text-stone-100" dir="ltr">
+                        <dd className="font-mono text-[#202A25] dark:text-[#F2F6F3]" dir="ltr">
                           {receipt.gatewayReference}
                         </dd>
                       </div>
                     )}
                     <div className="flex justify-between">
-                      <dt className="text-[#57534E] dark:text-stone-400">
+                      <dt className="text-[#526058] dark:text-[#B4C4BA]">
                         {t('discover.receiptStatus')}
                       </dt>
-                      <dd className="font-medium text-[#1C1917] dark:text-stone-100">
+                      <dd className="font-medium text-[#202A25] dark:text-[#F2F6F3]">
                         {t(`statuses.${receipt.status}`)}
                       </dd>
                     </div>
                     <div className="flex justify-between">
-                      <dt className="text-[#57534E] dark:text-stone-400">
+                      <dt className="text-[#526058] dark:text-[#B4C4BA]">
                         {t('discover.receiptDate')}
                       </dt>
-                      <dd className="font-mono text-[#1C1917] dark:text-stone-100">
+                      <dd className="font-mono text-[#202A25] dark:text-[#F2F6F3]">
                         {receipt.createdAt.slice(0, 10)}
                       </dd>
                     </div>
                   </dl>
 
-                  <p className="mt-3 border-t border-[#D6CFC3] pt-2.5 text-xs text-[#57534E] dark:border-stone-700 dark:text-stone-400">
+                  <p className="mt-3 border-t border-[#DCE5DF] pt-2.5 text-xs text-[#526058] dark:border-[#25382F] dark:text-[#B4C4BA]">
                     {t('discover.receiptEmailNotice')}
                   </p>
                 </div>
@@ -258,10 +275,10 @@ export function PledgeDialog({ selectedCase, onClose, onPledgeSuccess }: PledgeD
               </div>
             ) : !canDonate ? (
               <div className="mt-5 space-y-4">
-                <div className="rounded-lg border border-[#E2DDD3] bg-[#F7F4EE] p-3.5 text-xs leading-relaxed text-[#57534E] dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                <div className="rounded-lg border border-[#DCE5DF] bg-[#F8FAF9] p-3.5 text-xs leading-relaxed text-[#526058] dark:border-[#25382F] dark:bg-[#0D1411] dark:text-[#B4C4BA]">
                   {t('discover.pledgeModalNotice')}
                 </div>
-                <p className="text-sm text-[#57534E] dark:text-stone-300">
+                <p className="text-sm text-[#526058] dark:text-[#B4C4BA]">
                   {t('discover.signInToPledge')}
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -291,8 +308,8 @@ export function PledgeDialog({ selectedCase, onClose, onPledgeSuccess }: PledgeD
                         onClick={() => setAmountDzd(String(preset))}
                         className={`rounded-lg border py-2 text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
                           Number(amountDzd) === preset
-                            ? 'border-[#065F46] bg-[#065F46] text-white'
-                            : 'border-[#D6CFC3] bg-white text-[#1C1917] hover:bg-[#F7F4EE] dark:border-stone-700 dark:bg-stone-800 dark:text-stone-100'
+                            ? 'border-[#176B45] bg-[#176B45] text-white'
+                            : 'border-[#DCE5DF] bg-white text-[#202A25] hover:bg-[#E8F5ED] dark:border-[#25382F] dark:bg-[#0D1411] dark:text-[#F2F6F3]'
                         }`}
                       >
                         {preset.toLocaleString()}
@@ -380,25 +397,25 @@ export function PledgeDialog({ selectedCase, onClose, onPledgeSuccess }: PledgeD
                   />
                 </div>
 
-                <label className="flex items-start gap-2.5 rounded-lg border border-[#E2DDD3] bg-[#F7F4EE] p-3 text-xs cursor-pointer dark:border-stone-700 dark:bg-stone-800/70">
+                <label className="flex items-start gap-2.5 rounded-lg border border-[#DCE5DF] bg-[#F8FAF9] p-3 text-xs cursor-pointer dark:border-[#25382F] dark:bg-[#0D1411]">
                   <input
                     type="checkbox"
                     checked={isAnonymous}
                     onChange={(e) => setIsAnonymous(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-[#D6CFC3] text-[#065F46] focus:ring-[#065F46]"
+                    className="mt-0.5 h-4 w-4 rounded border-[#DCE5DF] text-[#176B45] focus:ring-[#176B45]"
                   />
                   <div>
-                    <span className="font-semibold text-[#1C1917] dark:text-stone-100">
+                    <span className="font-semibold text-[#202A25] dark:text-[#F2F6F3]">
                       {t('discover.anonymousLabel')}
                     </span>
-                    <p className="mt-0.5 text-[#57534E] dark:text-stone-400">
+                    <p className="mt-0.5 text-[#526058] dark:text-[#B4C4BA]">
                       {t('discover.anonymousHint')}
                     </p>
                   </div>
                 </label>
 
-                <div className="flex items-center gap-2 text-xs text-[#57534E] dark:text-stone-400">
-                  <ShieldCheck className="h-4 w-4 text-[#065F46] dark:text-emerald-400 shrink-0" />
+                <div className="flex items-center gap-2 text-xs text-[#526058] dark:text-[#B4C4BA]">
+                  <ShieldCheck className="h-4 w-4 text-[#176B45] dark:text-[#48B884] shrink-0" />
                   <span>{t('discover.pledgeModalNotice')}</span>
                 </div>
 

@@ -103,11 +103,11 @@ export function AcceptAdminInvitePage() {
     <div className="mx-auto max-w-xl px-4 py-12 sm:px-6 lg:py-16">
       <Card>
         <CardHeader>
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#065F46] dark:text-emerald-400">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#176B45] dark:text-[#48B884]">
             <ShieldCheck className="h-4 w-4" />
             <span>{t('acceptInvite.eyebrow')}</span>
           </div>
-          <h1 className="font-display text-2xl font-semibold text-[#18181B] dark:text-stone-100">
+          <h1 className="font-display text-2xl font-semibold text-[#202A25] dark:text-stone-100">
             {t('acceptInvite.title')}
           </h1>
           <CardDescription>{t('acceptInvite.subtitle')}</CardDescription>
@@ -115,7 +115,7 @@ export function AcceptAdminInvitePage() {
 
         <CardContent className="space-y-5">
           {loading ? (
-            <p className="text-sm text-[#52525B]">Loading...</p>
+            <p className="text-sm text-[#526058]">Loading...</p>
           ) : validationError || !invite ? (
             <div className="space-y-4">
               <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-[#991B1B] dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
@@ -136,38 +136,38 @@ export function AcceptAdminInvitePage() {
             </div>
           ) : (
             <form onSubmit={handleAccept} className="space-y-5">
-              <div className="space-y-2 rounded-xl border border-[#E4E4E7] bg-[#FAFAF9] p-4 text-xs dark:border-stone-800 dark:bg-stone-900">
+              <div className="space-y-2 rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] p-4 text-xs dark:border-stone-800 dark:bg-stone-900">
                 <div className="flex justify-between gap-2">
-                  <span className="text-[#52525B] dark:text-stone-400">{t('auth.email')}</span>
-                  <span className="font-mono font-semibold text-[#18181B] dark:text-stone-100">
+                  <span className="text-[#526058] dark:text-stone-400">{t('auth.email')}</span>
+                  <span className="font-mono font-semibold text-[#202A25] dark:text-stone-100">
                     {invite.email}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="text-[#52525B] dark:text-stone-400">
+                  <span className="text-[#526058] dark:text-stone-400">
                     {t('adminManage.assignedRoleLabel')}
                   </span>
-                  <span className="font-semibold text-[#065F46] dark:text-emerald-400">
+                  <span className="font-semibold text-[#176B45] dark:text-[#48B884]">
                     {t(`staffRoles.${invite.assignedRole}`)}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="text-[#52525B] dark:text-stone-400">
+                  <span className="text-[#526058] dark:text-stone-400">
                     {t('acceptInvite.invitedBy')}
                   </span>
-                  <span className="font-mono text-[#18181B] dark:text-stone-200">
+                  <span className="font-mono text-[#202A25] dark:text-stone-200">
                     {invite.invitedByEmail}
                   </span>
                 </div>
-                <div className="border-t border-[#E4E4E7] pt-2 dark:border-stone-800">
-                  <p className="mb-1.5 font-semibold text-[#18181B] dark:text-stone-100">
+                <div className="border-t border-[#DCE5DF] pt-2 dark:border-stone-800">
+                  <p className="mb-1.5 font-semibold text-[#202A25] dark:text-stone-100">
                     {t('adminManage.permissionsLabel')}:
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {invite.permissions.map((perm) => (
                       <span
                         key={perm}
-                        className="inline-flex items-center gap-1 rounded-md bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-medium text-[#065F46] dark:bg-emerald-950/60 dark:text-emerald-300"
+                        className="inline-flex items-center gap-1 rounded-md bg-[#E8F5ED] px-2 py-0.5 text-[11px] font-medium text-[#176B45] dark:bg-emerald-950/60 dark:text-[#48B884]"
                       >
                         <CheckCircle2 className="h-3 w-3" />
                         {t(`adminPermissions.${perm}`)}

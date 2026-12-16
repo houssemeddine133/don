@@ -131,7 +131,7 @@ export function VerificationAttestationDialog({
             <Button
               type="button"
               size="sm"
-              className="h-8 bg-[#065F46] text-white hover:bg-[#047857]"
+              className="h-8 bg-[#176B45] text-white hover:bg-[#125637]"
               disabled={downloading}
               data-testid="download-attestation-pdf"
               onClick={handleDownloadPdf}
@@ -178,15 +178,15 @@ export function VerificationAttestationDialog({
           {/* Authentic A4 Paper Document Sheet */}
           <article
             data-testid="attestation-document-sheet"
-            className="mx-auto max-w-[740px] bg-white p-4 text-[#1C1917] shadow-2xl sm:p-6"
+            className="mx-auto max-w-[740px] bg-white p-4 text-[#202A25] shadow-2xl sm:p-6"
           >
             {/* Outer & Inner Institutional Double Frame */}
-            <div className="border-2 border-[#065F46] p-1">
+            <div className="border-2 border-[#176B45] p-1">
               <div className="border border-[#C7BFA9] px-5 py-6 sm:px-8 sm:py-8">
                 {/* Bilingual Institutional Letterhead */}
-                <header className="grid grid-cols-1 items-center gap-4 border-b-2 border-[#065F46] pb-4 sm:grid-cols-12">
+                <header className="grid grid-cols-1 items-center gap-4 border-b-2 border-[#176B45] pb-4 sm:grid-cols-12">
                   <div dir="ltr" className="text-start sm:col-span-5">
-                    <p className="font-display text-xs font-bold tracking-wider text-[#065F46]">
+                    <p className="font-display text-xs font-bold tracking-wider text-[#176B45]">
                       PLATEFORME HUMANITAIRE SADAQATI
                     </p>
                     <p className="mt-0.5 text-[11px] font-medium text-[#44403C]">
@@ -204,7 +204,7 @@ export function VerificationAttestationDialog({
                   </div>
 
                   <div dir="rtl" className="text-start sm:col-span-5 sm:text-end">
-                    <p className="text-sm font-bold text-[#065F46]">منصة صدقتي للعمل الإنساني</p>
+                    <p className="text-sm font-bold text-[#176B45]">منصة صدقتي للعمل الإنساني</p>
                     <p className="mt-0.5 text-[11px] font-medium text-[#44403C]">
                       اللجنة المستقلة للتحقق والحوكمة
                     </p>
@@ -218,7 +218,7 @@ export function VerificationAttestationDialog({
                   className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#292524]"
                 >
                   <p className="font-mono font-semibold">
-                    Réf. : <span className="text-[#065F46]">{attestation.formalRef}</span>
+                    Réf. : <span className="text-[#176B45]">{attestation.formalRef}</span>
                   </p>
                   <p className="tabular-nums">Alger, le {attestation.issuedDate}</p>
                 </div>
@@ -227,15 +227,15 @@ export function VerificationAttestationDialog({
                 <div className="mt-6 text-center">
                   <h2
                     dir="ltr"
-                    className="font-display text-2xl font-bold tracking-wide text-[#065F46] sm:text-[28px]"
+                    className="font-display text-2xl font-bold tracking-wide text-[#176B45] sm:text-[28px]"
                   >
                     {attestation.certificateTitle}
                   </h2>
-                  <p dir="rtl" className="mt-1 text-base font-bold text-[#1C1917]">
+                  <p dir="rtl" className="mt-1 text-base font-bold text-[#202A25]">
                     {attestation.arabicTitle}
                   </p>
                   <div className="mx-auto mt-3 h-[2px] w-40 bg-[#C7BFA9]" />
-                  <p className="mt-3 text-xs font-semibold text-[#065F46]">
+                  <p className="mt-3 text-xs font-semibold text-[#176B45]">
                     {attestation.documentKindTitle}
                   </p>
                 </div>
@@ -248,37 +248,37 @@ export function VerificationAttestationDialog({
                 {/* Structured Administrative Summary Box */}
                 <dl className="mt-5 divide-y divide-[#E7E2D8] border border-[#D6CEBE] bg-[#FCFBF8] text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
-                    <dt className="text-[#57534E]">{t('dashboards.attestationCaseCode')}</dt>
-                    <dd className="font-mono font-bold text-[#065F46]">{attestation.caseCode}</dd>
+                    <dt className="text-[#526058]">{t('dashboards.attestationCaseCode')}</dt>
+                    <dd className="font-mono font-bold text-[#176B45]">{attestation.caseCode}</dd>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
-                    <dt className="text-[#57534E]">{t('dashboards.attestationFile')}</dt>
-                    <dd className="font-mono text-[#1C1917]">{target.filename}</dd>
+                    <dt className="text-[#526058]">{t('dashboards.attestationFile')}</dt>
+                    <dd className="font-mono text-[#202A25]">{target.filename}</dd>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
-                    <dt className="text-[#57534E]">{t('dashboards.attestationWilaya')}</dt>
-                    <dd className="font-medium text-[#1C1917]">
+                    <dt className="text-[#526058]">{t('dashboards.attestationWilaya')}</dt>
+                    <dd className="font-medium text-[#202A25]">
                       {attestation.wilaya} · {attestation.country}
                     </dd>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
-                    <dt className="text-[#57534E]">{t('dashboards.attestationOrganizer')}</dt>
-                    <dd className="font-medium text-[#1C1917]">{attestation.organizerName}</dd>
+                    <dt className="text-[#526058]">{t('dashboards.attestationOrganizer')}</dt>
+                    <dd className="font-medium text-[#202A25]">{attestation.organizerName}</dd>
                   </div>
                   {formattedTargetAmount && (
                     <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
-                      <dt className="text-[#57534E]">{t('dashboards.attestationTargetGoal')}</dt>
-                      <dd className="font-bold tabular-nums text-[#065F46]">
+                      <dt className="text-[#526058]">{t('dashboards.attestationTargetGoal')}</dt>
+                      <dd className="font-bold tabular-nums text-[#176B45]">
                         {formattedTargetAmount}
                       </dd>
                     </div>
                   )}
                   {attestation.integrityScore !== null && (
                     <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
-                      <dt className="text-[#57534E]">
+                      <dt className="text-[#526058]">
                         {t('dashboards.attestationIntegrityScore')}
                       </dt>
-                      <dd className="font-mono font-bold tabular-nums text-[#065F46]">
+                      <dd className="font-mono font-bold tabular-nums text-[#176B45]">
                         {attestation.integrityScore}/100
                       </dd>
                     </div>
@@ -287,13 +287,13 @@ export function VerificationAttestationDialog({
 
                 {/* Verification Checklist */}
                 <div className="mt-5">
-                  <p className="text-xs font-bold text-[#1C1917]">
+                  <p className="text-xs font-bold text-[#202A25]">
                     {t('dashboards.attestationChecklistTitle')}
                   </p>
                   <ul className="mt-2 space-y-1.5 text-xs text-[#292524]">
                     {attestation.checklist.map((item) => (
                       <li key={item} className="flex items-start gap-2">
-                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#065F46]" />
+                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#176B45]" />
                         <span>{item}</span>
                       </li>
                     ))}
@@ -302,7 +302,7 @@ export function VerificationAttestationDialog({
 
                 {attestation.verificationNotes && (
                   <p className="mt-4 border-t border-dashed border-[#D6CEBE] pt-3 text-xs text-[#44403C]">
-                    <span className="font-semibold text-[#1C1917]">
+                    <span className="font-semibold text-[#202A25]">
                       {t('dashboards.attestationVerificationNotes')} :{' '}
                     </span>
                     {attestation.verificationNotes}
@@ -333,13 +333,13 @@ export function VerificationAttestationDialog({
                             y={Math.floor(idx / 9) * 10}
                             width="9"
                             height="9"
-                            fill="#1C1917"
+                            fill="#202A25"
                           />
                         ) : null
                       )}
                     </svg>
-                    <div className="font-mono text-[10px] leading-snug text-[#57534E]">
-                      <p className="font-bold text-[#1C1917]">{attestation.referenceCode}</p>
+                    <div className="font-mono text-[10px] leading-snug text-[#526058]">
+                      <p className="font-bold text-[#202A25]">{attestation.referenceCode}</p>
                       <p>HASH: {attestation.verificationFingerprint}</p>
                       <p className="text-amber-800">SPECIMEN · MODE SIMULATION</p>
                     </div>
@@ -348,7 +348,7 @@ export function VerificationAttestationDialog({
                   {/* Signature & Circular Cachet Stamp */}
                   <div className="relative flex items-center gap-5 self-end">
                     <div className="text-center">
-                      <p className="text-[11px] font-semibold text-[#1C1917]">
+                      <p className="text-[11px] font-semibold text-[#202A25]">
                         Pour le Comité de Vérification
                       </p>
                       <p className="text-[10px] text-[#78716C]">Direction de la Conformité</p>
@@ -377,7 +377,7 @@ export function VerificationAttestationDialog({
                     {/* Circular Institutional Cachet Stamp */}
                     <svg
                       viewBox="0 0 120 120"
-                      className="h-24 w-24 shrink-0 -rotate-6 text-[#065F46]"
+                      className="h-24 w-24 shrink-0 -rotate-6 text-[#176B45]"
                       aria-label="Cachet de vérification simulé"
                     >
                       <circle
@@ -414,7 +414,7 @@ export function VerificationAttestationDialog({
                         width="76"
                         height="22"
                         rx="2"
-                        fill="#ECFDF5"
+                        fill="#E8F5ED"
                         stroke="currentColor"
                         strokeWidth="1.4"
                       />

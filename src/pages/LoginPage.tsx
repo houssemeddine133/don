@@ -191,7 +191,7 @@ export function LoginPage() {
     <div className="mx-auto max-w-lg px-4 py-12 sm:px-6 lg:py-16 space-y-6">
       <Card>
         <CardHeader>
-          <h1 className="font-display text-2xl font-semibold leading-snug tracking-tight text-[#1C1917] dark:text-stone-100">
+          <h1 className="font-display text-2xl font-semibold leading-snug tracking-tight text-[#202A25] dark:text-[#F2F6F3]">
             {t('auth.loginTitle')}
           </h1>
           <CardDescription>{t('auth.loginSubtitle')}</CardDescription>
@@ -228,7 +228,7 @@ export function LoginPage() {
                 <Link
                   to="/forgot-password"
                   data-testid="forgot-password-link"
-                  className="text-xs font-medium text-[#065F46] hover:underline dark:text-emerald-400"
+                  className="text-xs font-medium text-[#176B45] hover:underline dark:text-[#48B884]"
                 >
                   {t('auth.forgotPasswordLink')}
                 </Link>
@@ -239,7 +239,7 @@ export function LoginPage() {
               <div
                 role="status"
                 data-testid="login-callback-notice"
-                className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-[#065F46] dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
+                className="flex items-start gap-2.5 rounded-lg border border-[#C7E5D3] bg-[#E8F5ED] px-3.5 py-2.5 text-sm font-medium text-[#176B45] dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-[#48B884]"
               >
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                 <span dir="auto">{callbackNotice}</span>
@@ -262,22 +262,22 @@ export function LoginPage() {
             </Button>
           </form>
 
-          <p className="text-center text-sm text-[#57534E] dark:text-stone-400">
+          <p className="text-center text-sm text-[#526058] dark:text-[#B4C4BA]">
             {t('auth.noAccount')}{' '}
             <Link
               to="/register"
-              className="font-semibold text-[#065F46] hover:underline dark:text-emerald-400"
+              className="font-semibold text-[#176B45] hover:underline dark:text-[#48B884]"
             >
               {t('auth.registerLink')}
             </Link>
           </p>
 
           {showPreviewAccounts && (
-            <div className="border-t border-[#E2DDD3] pt-5 dark:border-stone-800">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#57534E] dark:text-stone-400">
+            <div className="border-t border-[#DCE5DF] pt-5 dark:border-stone-800">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#526058] dark:text-[#B4C4BA]">
                 {t('auth.previewAccountsTitle')}
               </h4>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#57534E] dark:text-stone-400">
+              <p className="mt-1.5 text-xs leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
                 {t('auth.previewAccountsBody')}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -342,10 +342,10 @@ export function LoginPage() {
       </Card>
 
       {showFirstRunOwnerCard && (
-        <Card className="border-[#065F46]/30">
+        <Card className="border-[#176B45]/30">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#065F46] dark:text-emerald-400">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#176B45] dark:text-[#48B884]">
                 <ShieldCheck className="h-4 w-4" />
                 <span>{t('ownerSetup.title')}</span>
               </div>

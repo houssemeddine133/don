@@ -158,52 +158,52 @@ export function FeedbackPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-8 px-4 py-12 sm:px-6 lg:px-8">
       <div className="max-w-2xl">
-        <p className="text-xs font-semibold tracking-wide text-[#A16207] dark:text-amber-400">
+        <p className="text-xs font-semibold tracking-wide text-[#8A5E0B] dark:text-amber-400">
           {t('feedback.eyebrow')}
         </p>
-        <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#065F46] dark:text-emerald-400 sm:text-4xl">
+        <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#176B45] dark:text-[#48B884] sm:text-4xl">
           {t('feedback.title')}
         </h1>
-        <p className="mt-3 text-base leading-relaxed text-[#57534E] dark:text-stone-400">
+        <p className="mt-3 text-base leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
           {t('feedback.subtitle')}
         </p>
       </div>
 
       {submitted ? (
-        <Card data-testid="feedback-success-card" className="border-[#065F46]/30 dark:border-emerald-800/70">
+        <Card data-testid="feedback-success-card" className="border-[#176B45]/30 dark:border-emerald-800/70">
           <CardContent className="space-y-5 p-6 sm:p-8">
             <div className="flex items-start gap-3.5">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-[#065F46] dark:bg-emerald-950/60 dark:text-emerald-300">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E8F5ED] text-[#176B45] dark:bg-emerald-950/60 dark:text-[#48B884]">
                 <CheckCircle2 className="h-6 w-6" />
               </div>
               <div className="space-y-1.5">
-                <h2 className="font-display text-xl font-semibold text-[#065F46] dark:text-emerald-300">
+                <h2 className="font-display text-xl font-semibold text-[#176B45] dark:text-[#48B884]">
                   {t('feedback.successTitle')}
                 </h2>
-                <p className="text-sm leading-relaxed text-[#57534E] dark:text-stone-300">
+                <p className="text-sm leading-relaxed text-[#526058] dark:text-stone-300">
                   {t('feedback.successBody')}
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#E2DDD3] bg-[#F7F4EE]/80 px-4 py-3 text-xs dark:border-stone-800 dark:bg-stone-900/70">
+            <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#DCE5DF] bg-[#EFF4F1]/80 px-4 py-3 text-xs dark:border-stone-800 dark:bg-stone-900/70">
               <div className="flex items-center gap-1" aria-label={`${submitted.rating} / 5`}>
                 {[1, 2, 3, 4, 5].map((star) => (
                   <Star
                     key={star}
                     className={`h-4 w-4 ${
                       star <= submitted.rating
-                        ? 'fill-[#A16207] text-[#A16207] dark:fill-amber-400 dark:text-amber-400'
-                        : 'text-[#D6CFC3] dark:text-stone-700'
+                        ? 'fill-[#8A5E0B] text-[#8A5E0B] dark:fill-amber-400 dark:text-amber-400'
+                        : 'text-[#DCE5DF] dark:text-stone-700'
                     }`}
                   />
                 ))}
               </div>
-              <span className="font-semibold text-[#065F46] dark:text-emerald-300">
+              <span className="font-semibold text-[#176B45] dark:text-[#48B884]">
                 {t(`feedback.categories.${submitted.category}`)}
               </span>
               {submitted.id && (
-                <span className="font-mono text-[#57534E] dark:text-stone-400">
+                <span className="font-mono text-[#526058] dark:text-[#B4C4BA]">
                   {t('feedback.successRef')} {submitted.id.slice(0, 8).toUpperCase()}
                 </span>
               )}
@@ -225,7 +225,7 @@ export function FeedbackPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
-              <MessageSquareHeart className="h-5 w-5 text-[#065F46] dark:text-emerald-400" />
+              <MessageSquareHeart className="h-5 w-5 text-[#176B45] dark:text-[#48B884]" />
               {t('feedback.title')}
             </CardTitle>
           </CardHeader>
@@ -238,7 +238,7 @@ export function FeedbackPage() {
                   <div
                     role="radiogroup"
                     aria-label={t('feedback.ratingLabel')}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2DDD3] bg-[#F7F4EE] p-1.5 dark:border-stone-800 dark:bg-stone-900"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCE5DF] bg-[#EFF4F1] p-1.5 dark:border-stone-800 dark:bg-stone-900"
                     onMouseLeave={() => setHoverRating(null)}
                   >
                     {[1, 2, 3, 4, 5].map((value) => {
@@ -253,12 +253,12 @@ export function FeedbackPage() {
                           data-testid={`feedback-star-${value}`}
                           onClick={() => setRating(value)}
                           onMouseEnter={() => setHoverRating(value)}
-                          className="inline-flex h-10 w-10 items-center justify-center rounded-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#065F46] cursor-pointer"
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#176B45] cursor-pointer"
                         >
                           <Star
                             className={`h-6 w-6 transition-colors ${
                               active
-                                ? 'fill-[#A16207] text-[#A16207] dark:fill-amber-400 dark:text-amber-400'
+                                ? 'fill-[#8A5E0B] text-[#8A5E0B] dark:fill-amber-400 dark:text-amber-400'
                                 : 'text-[#A8A29E] dark:text-stone-600'
                             }`}
                           />
@@ -266,7 +266,7 @@ export function FeedbackPage() {
                       );
                     })}
                   </div>
-                  <span className="text-sm font-semibold text-[#065F46] dark:text-emerald-400 tabular-nums">
+                  <span className="text-sm font-semibold text-[#176B45] dark:text-[#48B884] tabular-nums">
                     {t('feedback.ratingSelected')} {rating} / 5
                   </span>
                 </div>
@@ -323,7 +323,7 @@ export function FeedbackPage() {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <Label htmlFor="feedback-message">{t('feedback.messageLabel')}</Label>
-                  <span className="text-xs text-[#57534E] dark:text-stone-400 tabular-nums">
+                  <span className="text-xs text-[#526058] dark:text-[#B4C4BA] tabular-nums">
                     {message.trim().length} / {FEEDBACK_MESSAGE_MAX_LENGTH}
                   </span>
                 </div>
@@ -356,8 +356,8 @@ export function FeedbackPage() {
               </div>
 
               {/* Privacy Assurance */}
-              <div className="flex items-start gap-2.5 rounded-xl border border-[#E2DDD3] bg-[#EDE8DF]/50 p-3.5 text-xs leading-relaxed text-[#57534E] dark:border-stone-800 dark:bg-stone-900/70 dark:text-stone-400">
-                <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#065F46] dark:text-emerald-400" />
+              <div className="flex items-start gap-2.5 rounded-xl border border-[#DCE5DF] bg-[#EFF4F1]/50 p-3.5 text-xs leading-relaxed text-[#526058] dark:border-stone-800 dark:bg-stone-900/70 dark:text-[#B4C4BA]">
+                <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#176B45] dark:text-[#48B884]" />
                 <span>{t('feedback.privacyNote')}</span>
               </div>
 

@@ -24,20 +24,20 @@ export function NotificationsPanel({
     <Card>
       <CardHeader className="flex flex-row items-center justify-between pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <Bell className="h-4 w-4 text-[#065F46] dark:text-emerald-400" />
+          <Bell className="h-4 w-4 text-[#176B45] dark:text-[#48B884]" />
           {t('dashboards.notificationsTitle')}
         </CardTitle>
-        <span className="font-mono text-xs text-[#57534E] dark:text-stone-400 tabular-nums">
+        <span className="font-mono text-xs text-[#526058] dark:text-[#B4C4BA] tabular-nums">
           {notifications.filter((n) => !n.isRead).length}
         </span>
       </CardHeader>
       <CardContent>
         {notifications.length === 0 ? (
-          <p className="text-sm text-[#57534E] dark:text-stone-400">
+          <p className="text-sm text-[#526058] dark:text-[#B4C4BA]">
             {t('dashboards.noNotifications')}
           </p>
         ) : (
-          <ul className="divide-y divide-[#E2DDD3] dark:divide-stone-800">
+          <ul className="divide-y divide-[#DCE5DF] dark:divide-[#25382F]">
             {notifications.slice(0, 8).map((n) => (
               <li
                 key={n.id}
@@ -45,10 +45,10 @@ export function NotificationsPanel({
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-sm font-semibold text-[#1C1917] dark:text-stone-100">
+                    <p className="text-sm font-semibold text-[#202A25] dark:text-[#F2F6F3]">
                       {n.title}
                     </p>
-                    <p className="mt-0.5 text-xs leading-relaxed text-[#57534E] dark:text-stone-400">
+                    <p className="mt-0.5 text-xs leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
                       {n.body}
                     </p>
                   </div>
@@ -125,7 +125,7 @@ export function ProfileEditorCard() {
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <UserCog className="h-4 w-4 text-[#065F46] dark:text-emerald-400" />
+          <UserCog className="h-4 w-4 text-[#176B45] dark:text-[#48B884]" />
           {t('dashboards.profileTitle')}
         </CardTitle>
       </CardHeader>
@@ -202,7 +202,7 @@ export function ProfileEditorCard() {
           </div>
 
           {status && (
-            <p className="text-xs font-medium text-[#065F46] dark:text-emerald-400">{status}</p>
+            <p className="text-xs font-medium text-[#176B45] dark:text-[#48B884]">{status}</p>
           )}
           {error && <p className="text-xs font-medium text-[#991B1B] dark:text-red-400">{error}</p>}
 

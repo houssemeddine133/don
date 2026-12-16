@@ -13,14 +13,14 @@ export function SiteFooter() {
   ];
 
   return (
-    <footer className="border-t border-[#E4E4E7] bg-[#F4F4F5] text-[#18181B] dark:border-stone-800 dark:bg-stone-950 dark:text-stone-200">
+    <footer className="border-t border-[#DCE5DF] bg-[#EFF4F1] text-[#202A25] dark:border-[#25382F] dark:bg-[#0D1411] dark:text-[#F2F6F3]">
       <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-5">
           <div className="md:col-span-2 space-y-4">
             <Link
               to="/"
               aria-label={t('brand')}
-              className="inline-flex items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#065F46] dark:bg-[#FAFAF9] dark:px-2.5 dark:py-1"
+              className="inline-flex items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#176B45] dark:bg-[#F8FAF9] dark:px-2.5 dark:py-1"
             >
               <img
                 src="/assets/aistudio/Logo_caritatif_islamique___________9072494c.png"
@@ -29,56 +29,56 @@ export function SiteFooter() {
                 className="h-14 w-auto object-contain mix-blend-multiply brightness-105 contrast-105"
               />
             </Link>
-            <p className="max-w-sm text-sm leading-relaxed text-[#52525B] dark:text-stone-400">
+            <p className="max-w-sm text-sm leading-relaxed text-[#4E5E56] dark:text-[#B0BEB7]">
               {t('footer.mission')}
             </p>
 
-            <div className="space-y-1.5 text-xs text-[#52525B] dark:text-stone-400">
-              <p className="font-semibold text-[#18181B] dark:text-stone-200">
+            <div className="space-y-1.5 text-xs text-[#4E5E56] dark:text-[#B0BEB7]">
+              <p className="font-semibold text-[#202A25] dark:text-[#F2F6F3]">
                 {t('footer.contactHeading')}
               </p>
               <p className="flex items-center gap-2">
-                <Mail className="h-3.5 w-3.5 text-[#065F46] dark:text-emerald-400 shrink-0" />
+                <Mail className="h-3.5 w-3.5 text-[#176B45] dark:text-[#7CD9AC] shrink-0" />
                 <span dir="ltr">{t('footer.contactEmail')}</span>
               </p>
               <p className="flex items-center gap-2">
-                <Phone className="h-3.5 w-3.5 text-[#065F46] dark:text-emerald-400 shrink-0" />
+                <Phone className="h-3.5 w-3.5 text-[#176B45] dark:text-[#7CD9AC] shrink-0" />
                 <span dir="ltr">{t('footer.contactPhone')}</span>
               </p>
               <p className="flex items-center gap-2">
-                <MapPin className="h-3.5 w-3.5 text-[#065F46] dark:text-emerald-400 shrink-0" />
+                <MapPin className="h-3.5 w-3.5 text-[#176B45] dark:text-[#7CD9AC] shrink-0" />
                 <span>{t('footer.contactAddress')}</span>
               </p>
             </div>
           </div>
 
           <div>
-            <h4 className="text-xs font-semibold tracking-wide text-[#52525B] dark:text-stone-400">
+            <h4 className="text-xs font-semibold tracking-wide text-[#4E5E56] dark:text-[#B0BEB7]">
               {t('footer.platform')}
             </h4>
             <ul className="mt-4 space-y-2.5 text-sm">
               <li>
-                <Link to="/discover" className="hover:text-[#065F46] dark:hover:text-emerald-400 hover:underline">
+                <Link to="/discover" className="hover:text-[#176B45] dark:hover:text-[#7CD9AC] hover:underline">
                   {t('nav.discover')}
                 </Link>
               </li>
               <li>
-                <Link to="/about" className="hover:text-[#065F46] dark:hover:text-emerald-400 hover:underline">
+                <Link to="/about" className="hover:text-[#176B45] dark:hover:text-[#7CD9AC] hover:underline">
                   {t('nav.about')}
                 </Link>
               </li>
               <li>
-                <Link to="/transparency" className="hover:text-[#065F46] dark:hover:text-emerald-400 hover:underline">
+                <Link to="/transparency" className="hover:text-[#176B45] dark:hover:text-[#7CD9AC] hover:underline">
                   {t('nav.transparency')}
                 </Link>
               </li>
               <li>
-                <Link to="/calculator" className="hover:text-[#065F46] dark:hover:text-emerald-400 hover:underline">
+                <Link to="/calculator" className="hover:text-[#176B45] dark:hover:text-[#7CD9AC] hover:underline">
                   {t('nav.calculator')}
                 </Link>
               </li>
               <li>
-                <Link to="/request-assistance" className="hover:text-[#065F46] dark:hover:text-emerald-400 hover:underline">
+                <Link to="/request-assistance" className="hover:text-[#176B45] dark:hover:text-[#7CD9AC] hover:underline">
                   {t('nav.requestAid')}
                 </Link>
               </li>
@@ -86,37 +86,37 @@ export function SiteFooter() {
           </div>
 
           <div>
-            <h4 className="text-xs font-semibold tracking-wide text-[#52525B] dark:text-stone-400">
+            <h4 className="text-xs font-semibold tracking-wide text-[#4E5E56] dark:text-[#B0BEB7]">
               {t('footer.accounts')}
             </h4>
             <ul className="mt-4 space-y-2.5 text-sm">
               <li>
-                <Link to="/login" className="hover:text-[#065F46] dark:hover:text-emerald-400 hover:underline">
+                <Link to="/login" className="hover:text-[#176B45] dark:hover:text-[#7CD9AC] hover:underline">
                   {t('nav.signIn')}
                 </Link>
               </li>
               <li>
-                <Link to="/register" className="hover:text-[#065F46] dark:hover:text-emerald-400 hover:underline">
+                <Link to="/register" className="hover:text-[#176B45] dark:hover:text-[#7CD9AC] hover:underline">
                   {t('auth.registerLink')}
                 </Link>
               </li>
               <li>
-                <Link to="/dashboard/donor" className="hover:text-[#065F46] dark:hover:text-emerald-400 hover:underline">
+                <Link to="/dashboard/donor" className="hover:text-[#176B45] dark:hover:text-[#7CD9AC] hover:underline">
                   {t('footer.donorDashboard')}
                 </Link>
               </li>
               <li>
-                <Link to="/dashboard/organizer" className="hover:text-[#065F46] dark:hover:text-emerald-400 hover:underline">
+                <Link to="/dashboard/organizer" className="hover:text-[#176B45] dark:hover:text-[#7CD9AC] hover:underline">
                   {t('footer.organizerDashboard')}
                 </Link>
               </li>
               <li>
-                <Link to="/dashboard/beneficiary" className="hover:text-[#065F46] dark:hover:text-emerald-400 hover:underline">
+                <Link to="/dashboard/beneficiary" className="hover:text-[#176B45] dark:hover:text-[#7CD9AC] hover:underline">
                   {t('footer.beneficiaryDashboard')}
                 </Link>
               </li>
               <li>
-                <Link to="/dashboard/admin" className="hover:text-[#065F46] dark:hover:text-emerald-400 hover:underline">
+                <Link to="/dashboard/admin" className="hover:text-[#176B45] dark:hover:text-[#7CD9AC] hover:underline">
                   {t('footer.adminDashboard')}
                 </Link>
               </li>
@@ -124,38 +124,38 @@ export function SiteFooter() {
           </div>
 
           <div>
-            <h4 className="text-xs font-semibold tracking-wide text-[#52525B] dark:text-stone-400">
+            <h4 className="text-xs font-semibold tracking-wide text-[#4E5E56] dark:text-[#B0BEB7]">
               {t('footer.legal')}
             </h4>
             <ul className="mt-4 space-y-2.5 text-sm">
               <li>
-                <Link to="/contact" className="hover:text-[#065F46] dark:hover:text-emerald-400 hover:underline">
+                <Link to="/contact" className="hover:text-[#176B45] dark:hover:text-[#7CD9AC] hover:underline">
                   {t('nav.contactFaq')}
                 </Link>
               </li>
               <li>
-                <Link to="/feedback" className="hover:text-[#065F46] dark:hover:text-emerald-400 hover:underline">
+                <Link to="/feedback" className="hover:text-[#176B45] dark:hover:text-[#7CD9AC] hover:underline">
                   {t('nav.feedback')}
                 </Link>
               </li>
               <li>
-                <Link to="/privacy" className="hover:text-[#065F46] dark:hover:text-emerald-400 hover:underline">
+                <Link to="/privacy" className="hover:text-[#176B45] dark:hover:text-[#7CD9AC] hover:underline">
                   {t('footer.privacyPolicy')}
                 </Link>
               </li>
               <li>
-                <Link to="/terms" className="hover:text-[#065F46] dark:hover:text-emerald-400 hover:underline">
+                <Link to="/terms" className="hover:text-[#176B45] dark:hover:text-[#7CD9AC] hover:underline">
                   {t('footer.terms')}
                 </Link>
               </li>
               <li>
-                <Link to="/guidelines" className="hover:text-[#065F46] dark:hover:text-emerald-400 hover:underline">
+                <Link to="/guidelines" className="hover:text-[#176B45] dark:hover:text-[#7CD9AC] hover:underline">
                   {t('footer.guidelines')}
                 </Link>
               </li>
             </ul>
 
-            <h4 className="mt-6 text-xs font-semibold tracking-wide text-[#52525B] dark:text-stone-400">
+            <h4 className="mt-6 text-xs font-semibold tracking-wide text-[#4E5E56] dark:text-[#B0BEB7]">
               {t('footer.languages')}
             </h4>
             <div className="mt-2 flex flex-wrap gap-3">
@@ -164,10 +164,10 @@ export function SiteFooter() {
                   key={loc.code}
                   type="button"
                   onClick={() => setLocale(loc.code)}
-                  className={`text-sm cursor-pointer hover:text-[#065F46] dark:hover:text-emerald-400 ${
+                  className={`text-sm cursor-pointer hover:text-[#176B45] dark:hover:text-[#7CD9AC] ${
                     locale === loc.code
-                      ? 'font-semibold text-[#065F46] dark:text-emerald-400 underline underline-offset-4'
-                      : 'text-[#52525B] dark:text-stone-400'
+                      ? 'font-semibold text-[#176B45] dark:text-[#7CD9AC] underline decoration-[#D9A441] underline-offset-4'
+                      : 'text-[#4E5E56] dark:text-[#B0BEB7]'
                   }`}
                 >
                   {loc.label}
@@ -177,21 +177,21 @@ export function SiteFooter() {
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col justify-between gap-4 border-t border-[#E4E4E7] pt-6 text-xs text-[#52525B] dark:border-stone-800 dark:text-stone-400 sm:flex-row sm:items-center">
+        <div className="mt-12 flex flex-col justify-between gap-4 border-t border-[#DCE5DF] pt-6 text-xs text-[#4E5E56] dark:border-[#25382F] dark:text-[#B0BEB7] sm:flex-row sm:items-center">
           <p>{t('footer.copyright')}</p>
           <div className="flex items-center gap-4">
             <a
               href="https://wa.me/?text=Sadaqati"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 hover:text-[#065F46] dark:hover:text-emerald-400"
+              className="inline-flex items-center gap-1 hover:text-[#176B45] dark:hover:text-[#7CD9AC]"
             >
               <Share2 className="h-3.5 w-3.5" />
               WhatsApp
             </a>
             <Link
               to="/transparency"
-              className="inline-flex items-center gap-1 hover:text-[#065F46] dark:hover:text-emerald-400"
+              className="inline-flex items-center gap-1 hover:text-[#176B45] dark:hover:text-[#7CD9AC]"
             >
               <Globe className="h-3.5 w-3.5" />
               {t('nav.transparency')}

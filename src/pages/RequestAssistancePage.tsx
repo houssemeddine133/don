@@ -1,6 +1,6 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, CheckCircle2, FileCheck2, LockKeyhole, ShieldCheck } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, FileCheck2, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
@@ -12,11 +12,14 @@ import { useAuth } from '../contexts/AuthContext';
 import {
   ALGERIA_WILAYAS,
   ALLOWED_CATEGORIES,
+  SUPPORTED_COUNTRIES,
+  formatAssistanceLocation,
   isValidCcpOrRib,
   isValidEmail,
   isValidPhone,
   maskAccountNumber,
   validateAssistanceRequest,
+  validateUploadFileMeta,
   type ValidationErrors,
 } from '../lib/validation';
 import { formatDzd } from '../lib/utils';
@@ -39,7 +42,9 @@ export function RequestAssistancePage() {
 
   // Step 1: Personal & contact
   const [applicantFullName, setApplicantFullName] = useState(user?.fullName || '');
+  const [country, setCountry] = useState(user?.country || 'Algeria');
   const [wilaya, setWilaya] = useState(user?.wilaya || 'Algiers');
+  const [city, setCity] = useState('');
   const [privateContactEmail, setPrivateContactEmail] = useState(user?.email || '');
   const [privateContactPhone, setPrivateContactPhone] = useState(user?.phone || '');
 
@@ -68,6 +73,18 @@ export function RequestAssistancePage() {
     const file = e.target.files?.[0];
     if (!file) return;
     setSubmitError(null);
+
+    const metaError = validateUploadFileMeta({
+      mimeType: file.type,
+      sizeBytes: file.size,
+      scope: 'private_doc',
+    });
+    if (metaError) {
+      setSubmitError(t(metaError));
+      e.target.value = '';
+      return;
+    }
+
     setUploadingDoc(true);
     try {
       const base64Data = await readFileAsBase64(file);
@@ -86,11 +103,13 @@ export function RequestAssistancePage() {
       const data = await res.json();
       if (!res.ok) {
         setSubmitError(data.error || 'Document upload failed.');
+        e.target.value = '';
         return;
       }
       setDocumentFilename(data.filename);
     } catch {
       setSubmitError('Unable to upload document.');
+      e.target.value = '';
     } finally {
       setUploadingDoc(false);
     }
@@ -102,8 +121,14 @@ export function RequestAssistancePage() {
       if (!applicantFullName || applicantFullName.trim().length < 2) {
         stepErrors.applicantFullName = 'validation.fullNameRequired';
       }
-      if (!wilaya || !ALGERIA_WILAYAS.includes(wilaya)) {
+      if (!country || !SUPPORTED_COUNTRIES.includes(country)) {
+        stepErrors.country = 'validation.countryRequired';
+      }
+      if (country === 'Algeria' && (!wilaya || !ALGERIA_WILAYAS.includes(wilaya))) {
         stepErrors.wilaya = 'validation.wilayaRequired';
+      }
+      if (!city || city.trim().length < 2) {
+        stepErrors.city = 'validation.cityRequired';
       }
       if (!isValidEmail(privateContactEmail)) {
         stepErrors.privateContactEmail = 'validation.emailInvalid';
@@ -156,10 +181,13 @@ export function RequestAssistancePage() {
       return;
     }
 
+    const effectiveWilaya = country === 'Algeria' ? wilaya : country;
     const payload = {
       applicantFullName: applicantFullName.trim(),
       category,
-      wilaya,
+      country,
+      wilaya: effectiveWilaya,
+      city: city.trim(),
       requestedAmountDzd: Number(requestedAmountDzd),
       householdSize: Number(householdSize),
       situationSummary: situationSummary.trim(),
@@ -205,6 +233,7 @@ export function RequestAssistancePage() {
 
       setTicket(data.referenceTicket);
       setStep(1);
+      setCity('');
       setRequestedAmountDzd('');
       setSituationSummary('');
       setPayoutAccountNumber('');
@@ -223,31 +252,41 @@ export function RequestAssistancePage() {
     t('requestAid.step4Title'),
   ];
 
+  const locationDisplay = formatAssistanceLocation({
+    country,
+    wilaya: country === 'Algeria' ? wilaya : country,
+    city: city.trim(),
+  });
+
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
       <div>
-        <h1 className="font-display text-3xl font-semibold tracking-tight text-[#065F46] dark:text-emerald-400 sm:text-4xl">
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-[#176B45] dark:text-[#48B884] sm:text-4xl">
           {t('requestAid.title')}
         </h1>
-        <p className="mt-3 text-base leading-relaxed text-[#52525B] dark:text-stone-400">
+        <p className="mt-3 text-base leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
           {t('requestAid.subtitle')}
         </p>
       </div>
 
       {ticket ? (
-        <Card className="mt-8 border-[#065F46]/30 bg-white dark:bg-stone-900">
+        <Card className="mt-8 border-[#176B45]/30 bg-white dark:bg-[#131E19]">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-[#065F46] dark:text-emerald-400">
+            <CardTitle className="flex items-center gap-2 text-[#176B45] dark:text-[#48B884]">
               <ShieldCheck className="h-5 w-5" />
               {t('requestAid.successTitle')}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <p className="text-sm text-[#52525B] dark:text-stone-400">
+            <p className="text-sm text-[#526058] dark:text-[#B4C4BA]">
               {t('requestAid.successBody')}
             </p>
-            <div className="rounded-lg border border-[#D1FAE5] bg-[#ECFDF5] p-4 font-mono text-lg font-semibold text-[#065F46] dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
+            <div className="rounded-lg border border-[#C7E5D3] bg-[#E8F5ED] p-4 font-mono text-lg font-semibold text-[#176B45] dark:border-[#25382F] dark:bg-[#176B45]/15 dark:text-[#48B884]">
               {ticket}
+            </div>
+            <div className="flex items-start gap-2.5 rounded-lg border border-[#D9A441]/45 bg-[#D9A441]/10 p-3.5 text-xs leading-relaxed text-[#6F4B08] dark:border-[#D9A441]/40 dark:bg-[#D9A441]/10 dark:text-[#F4D078]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{t('requestAid.nonGuaranteeNotice')}</span>
             </div>
             <div className="flex flex-wrap gap-3 pt-2">
               <Button type="button" variant="outline" onClick={() => setTicket(null)}>
@@ -262,8 +301,8 @@ export function RequestAssistancePage() {
       ) : (
         <div className="mt-8 space-y-6">
           {/* Step Progress Bar */}
-          <div className="rounded-xl border border-[#E4E4E7] bg-white p-4 dark:border-stone-800 dark:bg-stone-900">
-            <div className="flex items-center justify-between text-xs font-semibold text-[#065F46] dark:text-emerald-400">
+          <div className="rounded-xl border border-[#DCE5DF] bg-white p-4 dark:border-[#25382F] dark:bg-[#131E19]">
+            <div className="flex items-center justify-between text-xs font-semibold text-[#176B45] dark:text-[#48B884]">
               <span>
                 {t('requestAid.stepProgress')} {step} {t('requestAid.of')} 4
               </span>
@@ -280,8 +319,8 @@ export function RequestAssistancePage() {
                   aria-label={stepLabels[num - 1]}
                   className={`h-2 rounded-full transition-colors ${
                     num <= step
-                      ? 'bg-[#065F46] dark:bg-emerald-500'
-                      : 'bg-[#E4E4E7] dark:bg-stone-800'
+                      ? 'bg-[#176B45] dark:bg-[#228B5B]'
+                      : 'bg-[#DCE5DF] dark:bg-[#25382F]'
                   }`}
                 />
               ))}
@@ -290,10 +329,10 @@ export function RequestAssistancePage() {
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg text-[#065F46] dark:text-emerald-400">
+              <CardTitle className="text-lg text-[#176B45] dark:text-[#48B884]">
                 {stepLabels[step - 1]}
               </CardTitle>
-              <p className="text-xs text-[#52525B] dark:text-stone-400">
+              <p className="text-xs text-[#526058] dark:text-[#B4C4BA]">
                 {t(`requestAid.step${step}Desc`)}
               </p>
             </CardHeader>
@@ -301,8 +340,13 @@ export function RequestAssistancePage() {
               <form onSubmit={handleSubmit} noValidate className="space-y-5">
                 {step === 1 && (
                   <div className="space-y-5">
+                    <div className="flex items-start gap-2.5 rounded-lg border border-[#D9A441]/45 bg-[#D9A441]/10 p-3.5 text-xs leading-relaxed text-[#6F4B08] dark:border-[#D9A441]/40 dark:bg-[#D9A441]/10 dark:text-[#F4D078]">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>{t('requestAid.nonGuaranteeNotice')}</span>
+                    </div>
+
                     <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                      <div className="space-y-1.5">
+                      <div className="space-y-1.5 sm:col-span-2">
                         <Label htmlFor="req-fullname">{t('requestAid.fullName')}</Label>
                         <Input
                           id="req-fullname"
@@ -318,21 +362,62 @@ export function RequestAssistancePage() {
                       </div>
 
                       <div className="space-y-1.5">
-                        <Label htmlFor="req-wilaya">{t('requestAid.wilaya')}</Label>
+                        <Label htmlFor="req-country">{t('requestAid.country')}</Label>
                         <Select
-                          id="req-wilaya"
-                          value={wilaya}
-                          onChange={(e) => setWilaya(e.target.value)}
+                          id="req-country"
+                          value={country}
+                          onChange={(e) => {
+                            const nextCountry = e.target.value;
+                            setCountry(nextCountry);
+                            setWilaya(nextCountry === 'Algeria' ? 'Algiers' : nextCountry);
+                          }}
                         >
-                          {ALGERIA_WILAYAS.map((w) => (
-                            <option key={w} value={w}>
-                              {w}
+                          {SUPPORTED_COUNTRIES.map((c) => (
+                            <option key={c} value={c}>
+                              {t(`countries.${c}`) || c}
                             </option>
                           ))}
                         </Select>
-                        {errors.wilaya && (
+                        {errors.country && (
                           <p className="text-xs text-[#991B1B] dark:text-red-400">
-                            {t(errors.wilaya)}
+                            {t(errors.country)}
+                          </p>
+                        )}
+                      </div>
+
+                      {country === 'Algeria' && (
+                        <div className="space-y-1.5">
+                          <Label htmlFor="req-wilaya">{t('requestAid.wilaya')}</Label>
+                          <Select
+                            id="req-wilaya"
+                            value={wilaya}
+                            onChange={(e) => setWilaya(e.target.value)}
+                          >
+                            {ALGERIA_WILAYAS.map((w) => (
+                              <option key={w} value={w}>
+                                {w}
+                              </option>
+                            ))}
+                          </Select>
+                          {errors.wilaya && (
+                            <p className="text-xs text-[#991B1B] dark:text-red-400">
+                              {t(errors.wilaya)}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      <div className={`space-y-1.5 ${country === 'Algeria' ? 'sm:col-span-2' : ''}`}>
+                        <Label htmlFor="req-city">{t('requestAid.city')}</Label>
+                        <Input
+                          id="req-city"
+                          placeholder={t('requestAid.cityPlaceholder')}
+                          value={city}
+                          onChange={(e) => setCity(e.target.value)}
+                        />
+                        {errors.city && (
+                          <p className="text-xs text-[#991B1B] dark:text-red-400">
+                            {t(errors.city)}
                           </p>
                         )}
                       </div>
@@ -460,18 +545,21 @@ export function RequestAssistancePage() {
                         onChange={handleDocUpload}
                         disabled={uploadingDoc}
                       />
-                      <p className="text-xs text-[#52525B] dark:text-stone-400">
+                      <p className="text-xs text-[#526058] dark:text-[#B4C4BA]">
                         {t('requestAid.documentHint')}
                       </p>
+                      <p className="text-[11px] font-medium text-[#526058] dark:text-[#B4C4BA]">
+                        {t('requestAid.fileRulesHint')}
+                      </p>
                       {documentFilename && (
-                        <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#065F46] dark:text-emerald-400">
+                        <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#176B45] dark:text-[#48B884]">
                           <FileCheck2 className="h-4 w-4" />
                           {documentFilename}
                         </p>
                       )}
                     </div>
 
-                    <div className="rounded-lg border border-[#D1FAE5] bg-[#ECFDF5] p-4 text-xs leading-relaxed text-[#065F46] dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300">
+                    <div className="rounded-lg border border-[#C7E5D3] bg-[#E8F5ED] p-4 text-xs leading-relaxed text-[#176B45] dark:border-[#25382F] dark:bg-[#176B45]/15 dark:text-[#48B884]">
                       {t('requestAid.privacyNotice')}
                     </div>
                   </div>
@@ -479,7 +567,7 @@ export function RequestAssistancePage() {
 
                 {step === 4 && (
                   <div className="space-y-5">
-                    <div className="flex items-start gap-2.5 rounded-lg border border-[#D1FAE5] bg-[#ECFDF5] p-3.5 text-xs text-[#065F46] dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300">
+                    <div className="flex items-start gap-2.5 rounded-lg border border-[#C7E5D3] bg-[#E8F5ED] p-3.5 text-xs text-[#176B45] dark:border-[#25382F] dark:bg-[#176B45]/15 dark:text-[#48B884]">
                       <LockKeyhole className="mt-0.5 h-4 w-4 shrink-0" />
                       <span>{t('requestAid.payoutPrivacyGuarantee')}</span>
                     </div>
@@ -534,7 +622,7 @@ export function RequestAssistancePage() {
                           value={payoutAccountNumber}
                           onChange={(e) => setPayoutAccountNumber(e.target.value)}
                         />
-                        <p className="text-[11px] text-[#52525B] dark:text-stone-400">
+                        <p className="text-[11px] text-[#526058] dark:text-[#B4C4BA]">
                           {t('requestAid.payoutAccountHint')}
                         </p>
                         {errors.payoutAccountNumber && (
@@ -546,45 +634,54 @@ export function RequestAssistancePage() {
                     </div>
 
                     {/* Final Review Box */}
-                    <div className="rounded-xl border border-[#E4E4E7] bg-[#FAFAF9] p-4 text-xs dark:border-stone-800 dark:bg-stone-900">
-                      <h3 className="flex items-center gap-1.5 font-semibold text-[#18181B] dark:text-stone-100">
-                        <CheckCircle2 className="h-4 w-4 text-[#065F46] dark:text-emerald-400" />
+                    <div className="rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] p-4 text-xs dark:border-[#25382F] dark:bg-[#131E19]">
+                      <h3 className="flex items-center gap-1.5 font-semibold text-[#202A25] dark:text-[#F2F6F3]">
+                        <CheckCircle2 className="h-4 w-4 text-[#176B45] dark:text-[#48B884]" />
                         {t('requestAid.reviewTitle')}
                       </h3>
                       <dl className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <div>
-                          <dt className="text-[#52525B] dark:text-stone-400">{t('requestAid.fullName')}</dt>
-                          <dd className="font-medium text-[#18181B] dark:text-stone-100">
+                          <dt className="text-[#526058] dark:text-[#B4C4BA]">{t('requestAid.fullName')}</dt>
+                          <dd className="font-medium text-[#202A25] dark:text-[#F2F6F3]">
                             {applicantFullName}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-[#52525B] dark:text-stone-400">{t('requestAid.wilaya')}</dt>
-                          <dd className="font-medium text-[#18181B] dark:text-stone-100">{wilaya}</dd>
+                          <dt className="text-[#526058] dark:text-[#B4C4BA]">
+                            {t('requestAid.country')} / {t('requestAid.city')}
+                          </dt>
+                          <dd className="font-medium text-[#202A25] dark:text-[#F2F6F3]">
+                            {locationDisplay}
+                          </dd>
                         </div>
                         <div>
-                          <dt className="text-[#52525B] dark:text-stone-400">{t('requestAid.category')}</dt>
-                          <dd className="font-medium text-[#18181B] dark:text-stone-100">
+                          <dt className="text-[#526058] dark:text-[#B4C4BA]">{t('requestAid.category')}</dt>
+                          <dd className="font-medium text-[#202A25] dark:text-[#F2F6F3]">
                             {t(`categories.${category}`)}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-[#52525B] dark:text-stone-400">
+                          <dt className="text-[#526058] dark:text-[#B4C4BA]">
                             {t('requestAid.requestedAmount')}
                           </dt>
-                          <dd className="font-semibold text-[#065F46] dark:text-emerald-400 tabular-nums">
+                          <dd className="font-semibold text-[#176B45] dark:text-[#48B884] tabular-nums">
                             {formatDzd(Number(requestedAmountDzd) || 0, locale)}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-[#52525B] dark:text-stone-400">
+                          <dt className="text-[#526058] dark:text-[#B4C4BA]">
                             {t('requestAid.maskedPayout')}
                           </dt>
-                          <dd className="font-mono font-medium text-[#18181B] dark:text-stone-100" dir="ltr">
+                          <dd className="font-mono font-medium text-[#202A25] dark:text-[#F2F6F3]" dir="ltr">
                             {payoutMethod.toUpperCase()} {maskAccountNumber(payoutAccountNumber)}
                           </dd>
                         </div>
                       </dl>
+                    </div>
+
+                    <div className="flex items-start gap-2.5 rounded-lg border border-[#D9A441]/45 bg-[#D9A441]/10 p-3.5 text-xs leading-relaxed text-[#6F4B08] dark:border-[#D9A441]/40 dark:bg-[#D9A441]/10 dark:text-[#F4D078]">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>{t('requestAid.nonGuaranteeNotice')}</span>
                     </div>
                   </div>
                 )}
@@ -595,7 +692,7 @@ export function RequestAssistancePage() {
                   </p>
                 )}
 
-                <div className="flex items-center justify-between gap-3 border-t border-[#E4E4E7] pt-5 dark:border-stone-800">
+                <div className="flex items-center justify-between gap-3 border-t border-[#DCE5DF] pt-5 dark:border-[#25382F]">
                   {step > 1 ? (
                     <Button type="button" variant="outline" onClick={handlePrev}>
                       <ArrowLeft className="h-4 w-4 rtl:rotate-180" />

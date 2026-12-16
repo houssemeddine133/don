@@ -156,7 +156,9 @@ export interface PublicBeneficiaryCase {
 export interface AssistanceRequestInput {
   applicantFullName?: string;
   category: CaseCategory;
+  country?: string;
   wilaya: string;
+  city?: string;
   requestedAmountDzd: number;
   householdSize: number;
   situationSummary: string;

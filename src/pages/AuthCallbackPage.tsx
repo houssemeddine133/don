@@ -66,11 +66,11 @@ export function AuthCallbackPage() {
     <div className="mx-auto max-w-lg px-4 py-12 sm:px-6 lg:py-16">
       <Card>
         <CardHeader>
-          <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-[#065F46] dark:text-emerald-400">
+          <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-[#176B45] dark:text-[#48B884]">
             <KeyRound className="h-4 w-4" />
             <span>صدقتي · Sadaqati</span>
           </div>
-          <h1 className="font-display text-2xl font-semibold leading-snug tracking-tight text-[#1C1917] dark:text-stone-100">
+          <h1 className="font-display text-2xl font-semibold leading-snug tracking-tight text-[#202A25] dark:text-stone-100">
             {effectiveError ? t('auth.invalidRecoveryLinkTitle') : t('auth.verifyingRecoverySession')}
           </h1>
           {!effectiveError && <CardDescription>{t('auth.loginSubtitle')}</CardDescription>}
@@ -99,7 +99,7 @@ export function AuthCallbackPage() {
               </div>
             </div>
           ) : (
-            <p className="py-4 text-center text-sm text-[#57534E] dark:text-stone-400">
+            <p className="py-4 text-center text-sm text-[#526058] dark:text-stone-400">
               {t('auth.verifyingRecoverySession')}
             </p>
           )}

@@ -312,18 +312,18 @@ export function ManageAdministratorsPanel({
 
   const roleBadgeClass = (role: string) => {
     if (role === 'super_admin') {
-      return 'bg-[#065F46] text-white dark:bg-emerald-700';
+      return 'bg-[#176B45] text-white dark:bg-[#228B5B]';
     }
     if (role === 'admin') {
-      return 'bg-emerald-50 text-[#065F46] border border-[#065F46]/25 dark:bg-emerald-950/60 dark:text-emerald-300';
+      return 'bg-[#E8F5ED] text-[#176B45] border border-[#176B45]/25 dark:bg-[#176B45]/20 dark:text-[#48B884] dark:border-[#25382F]';
     }
-    return 'bg-stone-100 text-[#18181B] border border-[#E4E4E7] dark:bg-stone-800 dark:text-stone-200 dark:border-stone-700';
+    return 'bg-[#EFF4F1] text-[#202A25] border border-[#DCE5DF] dark:bg-[#1A2821] dark:text-[#F2F6F3] dark:border-[#25382F]';
   };
 
   return (
     <div className="space-y-6" data-testid="manage-administrators-panel">
       {/* Owner Sovereignty Banner */}
-      <div className="flex items-start gap-3 rounded-xl border border-[#065F46]/30 bg-[#ECFDF5] p-4 text-xs text-[#065F46] dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+      <div className="flex items-start gap-3 rounded-xl border border-[#176B45]/30 bg-[#E8F5ED] p-4 text-xs text-[#176B45] dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-[#48B884]">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
         <div>
           <p className="font-semibold">{t('adminManage.ownerSovereigntyTitle')}</p>
@@ -335,14 +335,14 @@ export function ManageAdministratorsPanel({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card>
           <CardHeader className="pb-2">
-            <p className="text-xs text-[#52525B] dark:text-stone-400">
+            <p className="text-xs text-[#526058] dark:text-[#B4C4BA]">
               {t('adminManage.kpiTotalAdmins')}
             </p>
           </CardHeader>
           <CardContent>
             <p
               data-testid="kpi-total-admins"
-              className="font-display text-2xl font-semibold text-[#18181B] dark:text-stone-100 tabular-nums"
+              className="font-display text-2xl font-semibold text-[#202A25] dark:text-[#F2F6F3] tabular-nums"
             >
               {stats.totalAdmins}
             </p>
@@ -351,14 +351,14 @@ export function ManageAdministratorsPanel({
 
         <Card>
           <CardHeader className="pb-2">
-            <p className="text-xs text-[#52525B] dark:text-stone-400">
+            <p className="text-xs text-[#526058] dark:text-[#B4C4BA]">
               {t('adminManage.kpiActiveAdmins')}
             </p>
           </CardHeader>
           <CardContent>
             <p
               data-testid="kpi-active-admins"
-              className="font-display text-2xl font-semibold text-[#065F46] dark:text-emerald-400 tabular-nums"
+              className="font-display text-2xl font-semibold text-[#176B45] dark:text-[#48B884] tabular-nums"
             >
               {stats.activeAdmins}
             </p>
@@ -367,7 +367,7 @@ export function ManageAdministratorsPanel({
 
         <Card>
           <CardHeader className="pb-2">
-            <p className="text-xs text-[#52525B] dark:text-stone-400">
+            <p className="text-xs text-[#526058] dark:text-[#B4C4BA]">
               {t('adminManage.kpiPendingInvites')}
             </p>
           </CardHeader>
@@ -395,10 +395,10 @@ export function ManageAdministratorsPanel({
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">
-            <MailPlus className="h-5 w-5 text-[#065F46] dark:text-emerald-400" />
+            <MailPlus className="h-5 w-5 text-[#176B45] dark:text-[#48B884]" />
             {t('adminManage.inviteFormTitle')}
           </CardTitle>
-          <p className="text-xs text-[#52525B] dark:text-stone-400">
+          <p className="text-xs text-[#526058] dark:text-[#B4C4BA]">
             {t('adminManage.inviteFormSubtitle')}
           </p>
         </CardHeader>
@@ -454,15 +454,15 @@ export function ManageAdministratorsPanel({
                       key={perm}
                       className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs cursor-pointer transition-colors ${
                         checked
-                          ? 'border-[#065F46]/40 bg-[#ECFDF5] text-[#065F46] dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                          : 'border-[#E4E4E7] bg-[#FAFAF9] text-[#52525B] dark:border-stone-800 dark:bg-stone-900 dark:text-stone-400'
+                          ? 'border-[#176B45]/40 bg-[#E8F5ED] text-[#176B45] dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-[#48B884]'
+                          : 'border-[#DCE5DF] bg-[#F8FAF9] text-[#526058] dark:border-[#25382F] dark:bg-[#131E19] dark:text-[#B4C4BA]'
                       }`}
                     >
                       <input
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleInvitePermission(perm)}
-                        className="h-3.5 w-3.5 rounded border-[#D6CFC3] text-[#065F46] focus:ring-[#065F46]"
+                        className="h-3.5 w-3.5 rounded border-[#DCE5DF] text-[#176B45] focus:ring-[#176B45]"
                       />
                       <span className="font-medium">{t(`adminPermissions.${perm}`)}</span>
                     </label>
@@ -482,19 +482,19 @@ export function ManageAdministratorsPanel({
           {latestAcceptUrl && (
             <div
               data-testid="invite-generated-link-box"
-              className="rounded-xl border border-[#065F46]/30 bg-[#ECFDF5] p-4 dark:border-emerald-800 dark:bg-emerald-950/40"
+              className="rounded-xl border border-[#176B45]/30 bg-[#E8F5ED] p-4 dark:border-emerald-800 dark:bg-emerald-950/40"
             >
-              <p className="text-xs font-semibold text-[#065F46] dark:text-emerald-300">
+              <p className="text-xs font-semibold text-[#176B45] dark:text-[#48B884]">
                 {t('adminManage.generatedInviteLinkTitle')}
               </p>
-              <p className="mt-1 text-xs text-[#047857] dark:text-emerald-200/80">
+              <p className="mt-1 text-xs text-[#125637] dark:text-emerald-200/80">
                 {t('adminManage.generatedInviteLinkHint')}
               </p>
               <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-center">
                 <code
                   data-testid="invite-generated-link"
                   dir="ltr"
-                  className="flex-1 overflow-x-auto rounded-lg border border-[#065F46]/20 bg-white px-3 py-2 font-mono text-xs text-[#18181B] dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100"
+                  className="flex-1 overflow-x-auto rounded-lg border border-[#176B45]/20 bg-white px-3 py-2 font-mono text-xs text-[#202A25] dark:border-stone-700 dark:bg-[#131E19] dark:text-[#F2F6F3]"
                 >
                   {latestAcceptUrl}
                 </code>
@@ -515,11 +515,11 @@ export function ManageAdministratorsPanel({
         </CardHeader>
         <CardContent>
           {loading ? (
-            <p className="text-sm text-[#52525B]">Loading...</p>
+            <p className="text-sm text-[#526058]">Loading...</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-start text-sm">
-                <thead className="border-b border-[#E4E4E7] text-xs uppercase text-[#52525B] dark:border-stone-800 dark:text-stone-400">
+                <thead className="border-b border-[#DCE5DF] text-xs uppercase text-[#526058] dark:border-[#25382F] dark:text-[#B4C4BA]">
                   <tr>
                     <th className="py-3 text-start">{t('adminManage.colNameEmail')}</th>
                     <th className="py-3 text-start">{t('adminManage.colRole')}</th>
@@ -529,17 +529,17 @@ export function ManageAdministratorsPanel({
                     <th className="py-3 text-end">{t('adminManage.colActions')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E4E4E7] dark:divide-stone-800">
+                <tbody className="divide-y divide-[#DCE5DF] dark:divide-[#25382F]">
                   {admins.map((admin) => {
                     const isProtectedOwner =
                       admin.isPlatformOwner || admin.adminRole === 'super_admin';
                     return (
                       <tr key={admin.id} data-testid={`admin-row-${admin.email}`}>
                         <td className="py-3.5">
-                          <div className="font-semibold text-[#18181B] dark:text-stone-100">
+                          <div className="font-semibold text-[#202A25] dark:text-[#F2F6F3]">
                             {admin.fullName}
                           </div>
-                          <div className="font-mono text-xs text-[#52525B] dark:text-stone-400">
+                          <div className="font-mono text-xs text-[#526058] dark:text-[#B4C4BA]">
                             {admin.email}
                           </div>
                         </td>
@@ -551,7 +551,7 @@ export function ManageAdministratorsPanel({
                           >
                             {t(`staffRoles.${admin.adminRole}`)}
                           </span>
-                          <div className="mt-1 text-[11px] text-[#52525B] dark:text-stone-400">
+                          <div className="mt-1 text-[11px] text-[#526058] dark:text-[#B4C4BA]">
                             {admin.permissions.length} {t('adminManage.permissionsCountSuffix')}
                           </div>
                         </td>
@@ -559,7 +559,7 @@ export function ManageAdministratorsPanel({
                           <span
                             className={`inline-flex rounded-md px-2 py-0.5 font-semibold ${
                               admin.isActive
-                                ? 'bg-emerald-50 text-[#065F46] dark:bg-emerald-950/60 dark:text-emerald-300'
+                                ? 'bg-emerald-50 text-[#176B45] dark:bg-emerald-950/60 dark:text-[#48B884]'
                                 : 'bg-red-50 text-[#991B1B] dark:bg-red-950/50 dark:text-red-300'
                             }`}
                           >
@@ -568,15 +568,15 @@ export function ManageAdministratorsPanel({
                               : t('adminManage.statusInactive')}
                           </span>
                         </td>
-                        <td className="py-3.5 font-mono text-xs text-[#52525B] dark:text-stone-400 tabular-nums">
+                        <td className="py-3.5 font-mono text-xs text-[#526058] dark:text-[#B4C4BA] tabular-nums">
                           {admin.addedAt.slice(0, 10)}
                         </td>
-                        <td className="py-3.5 font-mono text-xs text-[#52525B] dark:text-stone-400 tabular-nums">
+                        <td className="py-3.5 font-mono text-xs text-[#526058] dark:text-[#B4C4BA] tabular-nums">
                           {admin.lastActivityAt ? admin.lastActivityAt.slice(0, 10) : '—'}
                         </td>
                         <td className="py-3.5 text-end">
                           {isProtectedOwner ? (
-                            <span className="inline-flex items-center gap-1 rounded-md border border-[#065F46]/25 bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#065F46] dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                            <span className="inline-flex items-center gap-1 rounded-md border border-[#176B45]/25 bg-[#E8F5ED] px-2.5 py-1 text-xs font-semibold text-[#176B45] dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-[#48B884]">
                               <Lock className="h-3 w-3" />
                               {t('adminManage.protectedOwnerBadge')}
                             </span>
@@ -655,11 +655,11 @@ export function ManageAdministratorsPanel({
         </CardHeader>
         <CardContent>
           {invitations.length === 0 ? (
-            <p className="text-sm text-[#52525B] dark:text-stone-400">
+            <p className="text-sm text-[#526058] dark:text-[#B4C4BA]">
               {t('adminManage.noInvitations')}
             </p>
           ) : (
-            <ul className="divide-y divide-[#E4E4E7] dark:divide-stone-800">
+            <ul className="divide-y divide-[#DCE5DF] dark:divide-[#25382F]">
               {invitations.map((inv) => (
                 <li
                   key={inv.id}
@@ -667,20 +667,20 @@ export function ManageAdministratorsPanel({
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-semibold text-[#18181B] dark:text-stone-100">
+                      <span className="font-semibold text-[#202A25] dark:text-[#F2F6F3]">
                         {inv.fullName}
                       </span>
-                      <span className="font-mono text-[#52525B] dark:text-stone-400">
+                      <span className="font-mono text-[#526058] dark:text-[#B4C4BA]">
                         {inv.email}
                       </span>
                       <span className={`rounded-md px-2 py-0.5 font-semibold ${roleBadgeClass(inv.assignedRole)}`}>
                         {t(`staffRoles.${inv.assignedRole}`)}
                       </span>
-                      <span className="rounded-md bg-[#F4F4F5] px-2 py-0.5 font-mono uppercase text-[#52525B] dark:bg-stone-800 dark:text-stone-300">
+                      <span className="rounded-md bg-[#EFF4F1] px-2 py-0.5 font-mono uppercase text-[#526058] dark:bg-stone-800 dark:text-stone-300">
                         {inv.status}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#52525B] dark:text-stone-400">
+                    <p className="text-[11px] text-[#526058] dark:text-[#B4C4BA]">
                       {inv.permissions.length} {t('adminManage.permissionsCountSuffix')} ·{' '}
                       {inv.createdAt.slice(0, 10)}
                     </p>
@@ -717,14 +717,14 @@ export function ManageAdministratorsPanel({
         </CardHeader>
         <CardContent>
           {activityHistory.length === 0 ? (
-            <p className="text-sm text-[#52525B] dark:text-stone-400">—</p>
+            <p className="text-sm text-[#526058] dark:text-[#B4C4BA]">—</p>
           ) : (
-            <ul className="divide-y divide-[#E4E4E7] dark:divide-stone-800">
+            <ul className="divide-y divide-[#DCE5DF] dark:divide-[#25382F]">
               {activityHistory.slice(0, 20).map((entry) => (
                 <li key={entry.id} className="py-2.5 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[#52525B] dark:text-stone-400">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[#526058] dark:text-[#B4C4BA]">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono font-semibold text-[#065F46] dark:text-emerald-400">
+                      <span className="font-mono font-semibold text-[#176B45] dark:text-[#48B884]">
                         {entry.action}
                       </span>
                       <span>·</span>
@@ -732,7 +732,7 @@ export function ManageAdministratorsPanel({
                     </div>
                     <span className="font-mono tabular-nums">{entry.createdAt.slice(0, 10)}</span>
                   </div>
-                  <p className="mt-1 text-sm text-[#18181B] dark:text-stone-200">{entry.summary}</p>
+                  <p className="mt-1 text-sm text-[#202A25] dark:text-[#F2F6F3]">{entry.summary}</p>
                 </li>
               ))}
             </ul>
@@ -775,15 +775,15 @@ export function ManageAdministratorsPanel({
                           key={perm}
                           className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs cursor-pointer ${
                             checked
-                              ? 'border-[#065F46]/40 bg-[#ECFDF5] text-[#065F46] dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                              : 'border-[#E4E4E7] bg-[#FAFAF9] text-[#52525B] dark:border-stone-800 dark:bg-stone-900 dark:text-stone-400'
+                              ? 'border-[#176B45]/40 bg-[#E8F5ED] text-[#176B45] dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-[#48B884]'
+                              : 'border-[#DCE5DF] bg-[#F8FAF9] text-[#526058] dark:border-[#25382F] dark:bg-[#131E19] dark:text-[#B4C4BA]'
                           }`}
                         >
                           <input
                             type="checkbox"
                             checked={checked}
                             onChange={() => toggleEditPermission(perm)}
-                            className="h-3.5 w-3.5 rounded border-[#D6CFC3] text-[#065F46] focus:ring-[#065F46]"
+                            className="h-3.5 w-3.5 rounded border-[#DCE5DF] text-[#176B45] focus:ring-[#176B45]"
                           />
                           <span className="font-medium">{t(`adminPermissions.${perm}`)}</span>
                         </label>

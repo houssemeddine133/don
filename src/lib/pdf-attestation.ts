@@ -142,7 +142,7 @@ export async function generateAttestationPdfBlob(params: {
   ctx.fillRect(0, 0, width, height);
 
   // Outer double institutional border
-  ctx.strokeStyle = '#065F46';
+  ctx.strokeStyle = '#176B45';
   ctx.lineWidth = 4;
   ctx.strokeRect(48, 48, width - 96, height - 96);
   ctx.strokeStyle = '#B7AFA0';
@@ -163,24 +163,24 @@ export async function generateAttestationPdfBlob(params: {
 
   // Bilingual letterhead
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#065F46';
+  ctx.fillStyle = '#176B45';
   ctx.font = 'bold 22px serif';
   ctx.fillText('PLATEFORME HUMANITAIRE SADAQATI', 92, 168);
-  ctx.fillStyle = '#57534E';
+  ctx.fillStyle = '#526058';
   ctx.font = '18px sans-serif';
   ctx.fillText('Comité Indépendant de Vérification', 92, 196);
   ctx.fillText('Alger · Algérie', 92, 222);
 
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#065F46';
+  ctx.fillStyle = '#176B45';
   ctx.font = 'bold 24px sans-serif';
   ctx.fillText('منصة صدقتي للعمل الإنساني', width - 92, 168);
-  ctx.fillStyle = '#57534E';
+  ctx.fillStyle = '#526058';
   ctx.font = '18px sans-serif';
   ctx.fillText('اللجنة المستقلة للتحقق والحوكمة', width - 92, 196);
 
   // Header divider
-  ctx.strokeStyle = '#065F46';
+  ctx.strokeStyle = '#176B45';
   ctx.lineWidth = 2.5;
   ctx.beginPath();
   ctx.moveTo(92, 248);
@@ -189,7 +189,7 @@ export async function generateAttestationPdfBlob(params: {
 
   // Reference and date line
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#1C1917';
+  ctx.fillStyle = '#202A25';
   ctx.font = 'bold 19px monospace';
   ctx.fillText(`Réf. : ${attestation.formalRef}`, 92, 290);
   ctx.textAlign = 'right';
@@ -198,11 +198,11 @@ export async function generateAttestationPdfBlob(params: {
 
   // Main title
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#065F46';
+  ctx.fillStyle = '#176B45';
   ctx.font = 'bold 42px serif';
   ctx.fillText(attestation.certificateTitle, width / 2, 376);
   ctx.font = 'bold 26px sans-serif';
-  ctx.fillStyle = '#1C1917';
+  ctx.fillStyle = '#202A25';
   ctx.fillText(attestation.arabicTitle, width / 2, 418);
 
   // Underline rule under title
@@ -214,7 +214,7 @@ export async function generateAttestationPdfBlob(params: {
   ctx.stroke();
 
   // Kind subtitle
-  ctx.fillStyle = '#065F46';
+  ctx.fillStyle = '#176B45';
   ctx.font = 'bold 22px sans-serif';
   ctx.fillText(attestation.documentKindTitle, width / 2, 488);
 
@@ -250,11 +250,11 @@ export async function generateAttestationPdfBlob(params: {
   rows.forEach(([k, v], idx) => {
     const ry = boxTop + 44 + idx * rowH;
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#57534E';
+    ctx.fillStyle = '#526058';
     ctx.font = '19px sans-serif';
     ctx.fillText(k, 120, ry);
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#1C1917';
+    ctx.fillStyle = '#202A25';
     ctx.font = 'bold 19px monospace';
     ctx.fillText(v, width - 120, ry);
     if (idx < rows.length - 1) {
@@ -271,14 +271,14 @@ export async function generateAttestationPdfBlob(params: {
 
   // Checklist
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#065F46';
+  ctx.fillStyle = '#176B45';
   ctx.font = 'bold 20px sans-serif';
   ctx.fillText('Contrôles effectués :', 96, curY);
   curY += 34;
   ctx.fillStyle = '#292524';
   ctx.font = '19px sans-serif';
   for (const item of attestation.checklist) {
-    ctx.fillStyle = '#065F46';
+    ctx.fillStyle = '#176B45';
     ctx.fillText('✓', 102, curY);
     ctx.fillStyle = '#292524';
     ctx.fillText(item, 132, curY);
@@ -297,7 +297,7 @@ export async function generateAttestationPdfBlob(params: {
   ctx.save();
   ctx.translate(stampX, stampY);
   ctx.rotate(-0.12);
-  ctx.strokeStyle = '#065F46';
+  ctx.strokeStyle = '#176B45';
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.arc(0, 0, 88, 0, Math.PI * 2);
@@ -307,7 +307,7 @@ export async function generateAttestationPdfBlob(params: {
   ctx.arc(0, 0, 74, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.fillStyle = '#065F46';
+  ctx.fillStyle = '#176B45';
   ctx.textAlign = 'center';
   ctx.font = 'bold 15px sans-serif';
   ctx.fillText('SADAQATI · VÉRIFICATION', 0, -26);
@@ -321,15 +321,15 @@ export async function generateAttestationPdfBlob(params: {
 
   // Signature block label
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#1C1917';
+  ctx.fillStyle = '#202A25';
   ctx.font = 'bold 19px sans-serif';
   ctx.fillText('Pour le Comité de Vérification', width - 460, height - 360);
-  ctx.fillStyle = '#57534E';
+  ctx.fillStyle = '#526058';
   ctx.font = '17px sans-serif';
   ctx.fillText('Direction de la Conformité · صدقتي', width - 460, height - 332);
 
   // Left verification footer box
-  ctx.fillStyle = '#57534E';
+  ctx.fillStyle = '#526058';
   ctx.font = '16px monospace';
   ctx.fillText(`ID: ${attestation.referenceCode}`, 96, height - 220);
   ctx.fillText(`HASH: ${attestation.verificationFingerprint}`, 96, height - 192);

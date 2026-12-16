@@ -111,19 +111,19 @@ export function DiscoverPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
       <div className="max-w-2xl">
-        <h1 className="font-display text-3xl font-semibold tracking-tight text-[#065F46] dark:text-emerald-400 sm:text-4xl">
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-[#176B45] dark:text-[#48B884] sm:text-4xl">
           {t('discover.title')}
         </h1>
-        <p className="mt-3 text-base leading-relaxed text-[#57534E] dark:text-stone-400">
+        <p className="mt-3 text-base leading-relaxed text-[#526058] dark:text-[#B4C4BA]">
           {t('discover.subtitle')}
         </p>
       </div>
 
       {/* Filter Bar */}
-      <div className="mt-8 space-y-4 rounded-xl border border-[#E2DDD3] bg-white p-5 dark:border-stone-800 dark:bg-stone-900">
+      <div className="mt-8 space-y-4 rounded-2xl border border-[#DCE5DF] bg-white p-5 shadow-xs dark:border-[#25382F] dark:bg-[#131E19]">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
           <div className="relative md:col-span-2">
-            <Search className="pointer-events-none absolute start-3.5 top-3.5 h-4 w-4 text-[#78716C]" />
+            <Search className="pointer-events-none absolute start-3.5 top-3.5 h-4 w-4 text-[#6B7A72]" />
             <Input
               type="search"
               aria-label={t('discover.searchPlaceholder')}
@@ -184,8 +184,8 @@ export function DiscoverPage() {
               className={cn(
                 'rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer',
                 categoryFilter === 'all'
-                  ? 'bg-[#065F46] text-white'
-                  : 'bg-[#EDE8DF] text-[#1C1917] hover:bg-[#E2DDD3] dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700'
+                  ? 'bg-[#176B45] text-white'
+                  : 'bg-[#EFF4F1] text-[#202A25] hover:bg-[#E8F5ED] dark:bg-[#192821] dark:text-[#F2F6F3] dark:hover:bg-[#25382F]'
               )}
             >
               {t('discover.allCategories')}
@@ -200,8 +200,8 @@ export function DiscoverPage() {
                 className={cn(
                   'rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer',
                   categoryFilter === cat
-                    ? 'bg-[#065F46] text-white'
-                    : 'bg-[#EDE8DF] text-[#1C1917] hover:bg-[#E2DDD3] dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700'
+                    ? 'bg-[#176B45] text-white'
+                    : 'bg-[#EFF4F1] text-[#202A25] hover:bg-[#E8F5ED] dark:bg-[#192821] dark:text-[#F2F6F3] dark:hover:bg-[#25382F]'
                 )}
               >
                 {t(`categories.${cat}`)}
@@ -228,11 +228,11 @@ export function DiscoverPage() {
 
       {/* Results Grid or Empty State */}
       {filteredCases.length === 0 ? (
-        <div className="mt-10 rounded-xl border border-[#E2DDD3] bg-white p-12 text-center dark:border-stone-800 dark:bg-stone-900">
-          <h2 className="text-lg font-semibold text-[#1C1917] dark:text-stone-100">
+        <div className="mt-10 rounded-2xl border border-[#DCE5DF] bg-white p-12 text-center dark:border-[#25382F] dark:bg-[#131E19]">
+          <h2 className="text-lg font-semibold text-[#202A25] dark:text-[#F2F6F3]">
             {t('discover.emptyTitle')}
           </h2>
-          <p className="mt-2 text-sm text-[#57534E] dark:text-stone-400">
+          <p className="mt-2 text-sm text-[#526058] dark:text-[#B4C4BA]">
             {t('discover.emptyBody')}
           </p>
           <Button type="button" variant="outline" className="mt-6" onClick={resetFilters}>

@@ -53,12 +53,12 @@ export function DonorDashboardPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
-      <div className="flex flex-col justify-between gap-4 border-b border-[#E2DDD3] pb-6 dark:border-stone-800 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-4 border-b border-[#DCE5DF] pb-6 dark:border-[#25382F] sm:flex-row sm:items-center">
         <div>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#065F46] dark:text-emerald-400">
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#176B45] dark:text-[#48B884]">
             {t('dashboards.donorTitle')}
           </h1>
-          <p className="mt-1.5 text-sm text-[#57534E] dark:text-stone-400">
+          <p className="mt-1.5 text-sm text-[#526058] dark:text-[#B4C4BA]">
             {t('dashboards.donorSubtitle')}
           </p>
         </div>
@@ -80,9 +80,9 @@ export function DonorDashboardPage() {
       </div>
 
       {!isSessionRestoring && !user && (
-        <div className="mt-6 rounded-xl border border-[#E2DDD3] bg-[#EDE8DF]/70 p-4 text-sm text-[#1C1917] dark:border-stone-800 dark:bg-stone-900 dark:text-stone-200">
+        <div className="mt-6 rounded-xl border border-[#DCE5DF] bg-[#EFF4F1] p-4 text-sm text-[#202A25] dark:border-[#25382F] dark:bg-[#131E19] dark:text-[#F2F6F3]">
           {t('dashboards.authRequired')}{' '}
-          <Link to="/login" className="font-semibold text-[#065F46] underline dark:text-emerald-400">
+          <Link to="/login" className="font-semibold text-[#176B45] underline dark:text-[#48B884]">
             {t('nav.signIn')}
           </Link>
         </div>
@@ -91,12 +91,12 @@ export function DonorDashboardPage() {
       <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-3">
         <Card>
           <CardHeader className="pb-2">
-            <p className="text-xs font-medium uppercase tracking-wider text-[#57534E] dark:text-stone-400">
+            <p className="text-xs font-medium uppercase tracking-wider text-[#526058] dark:text-[#B4C4BA]">
               {t('dashboards.totalPledged')}
             </p>
           </CardHeader>
           <CardContent>
-            <p className="font-display text-3xl font-semibold text-[#065F46] dark:text-emerald-400 tabular-nums">
+            <p className="font-display text-3xl font-semibold text-[#176B45] dark:text-[#48B884] tabular-nums">
               {formatDzd(totalPledgedDzd, locale)}
             </p>
           </CardContent>
@@ -104,12 +104,12 @@ export function DonorDashboardPage() {
 
         <Card>
           <CardHeader className="pb-2">
-            <p className="text-xs font-medium uppercase tracking-wider text-[#57534E] dark:text-stone-400">
+            <p className="text-xs font-medium uppercase tracking-wider text-[#526058] dark:text-[#B4C4BA]">
               {t('dashboards.pledgeCount')}
             </p>
           </CardHeader>
           <CardContent>
-            <p className="font-display text-3xl font-semibold text-[#1C1917] dark:text-stone-100 tabular-nums">
+            <p className="font-display text-3xl font-semibold text-[#202A25] dark:text-[#F2F6F3] tabular-nums">
               {pledges.length}
             </p>
           </CardContent>
@@ -117,12 +117,12 @@ export function DonorDashboardPage() {
 
         <Card>
           <CardHeader className="pb-2">
-            <p className="text-xs font-medium uppercase tracking-wider text-[#57534E] dark:text-stone-400">
+            <p className="text-xs font-medium uppercase tracking-wider text-[#526058] dark:text-[#B4C4BA]">
               {t('dashboards.accountRole')}
             </p>
           </CardHeader>
           <CardContent>
-            <p className="text-lg font-semibold text-[#065F46] dark:text-emerald-400">
+            <p className="text-lg font-semibold text-[#176B45] dark:text-[#48B884]">
               {user ? `${user.role.toUpperCase()} · ${user.fullName}` : 'Donor Workspace'}
             </p>
           </CardContent>
@@ -135,10 +135,10 @@ export function DonorDashboardPage() {
         </CardHeader>
         <CardContent>
           {loading ? (
-            <p className="text-sm text-[#57534E] dark:text-stone-400">Loading...</p>
+            <p className="text-sm text-[#526058] dark:text-[#B4C4BA]">Loading...</p>
           ) : pledges.length === 0 ? (
             <div className="space-y-4 py-6 text-center">
-              <p className="text-sm text-[#57534E] dark:text-stone-400">
+              <p className="text-sm text-[#526058] dark:text-[#B4C4BA]">
                 {t('dashboards.noPledges')}
               </p>
               <Button asChild>
@@ -148,7 +148,7 @@ export function DonorDashboardPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-start text-sm">
-                <thead className="border-b border-[#E2DDD3] text-xs uppercase text-[#57534E] dark:border-stone-800 dark:text-stone-400">
+                <thead className="border-b border-[#DCE5DF] text-xs uppercase text-[#526058] dark:border-[#25382F] dark:text-[#B4C4BA]">
                   <tr>
                     <th className="py-3 text-start font-semibold">{t('discover.receiptNumber')}</th>
                     <th className="py-3 text-start font-semibold">{t('discover.receiptCase')}</th>
@@ -158,10 +158,10 @@ export function DonorDashboardPage() {
                     <th className="py-3 text-end font-semibold" />
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2DDD3] dark:divide-stone-800">
+                <tbody className="divide-y divide-[#DCE5DF] dark:divide-[#25382F]">
                   {pledges.map((p) => (
                     <tr key={p.id}>
-                      <td className="py-3 font-mono text-xs text-[#1C1917] dark:text-stone-200">
+                      <td className="py-3 font-mono text-xs text-[#202A25] dark:text-[#F2F6F3]">
                         <div>{p.receiptNumber}</div>
                         {(p.isDemo || p.paymentMode === 'demo') && (
                           <span className="mt-0.5 inline-block rounded border border-amber-400/70 bg-amber-50 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-amber-900 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200">
@@ -169,7 +169,7 @@ export function DonorDashboardPage() {
                           </span>
                         )}
                       </td>
-                      <td className="py-3 font-mono text-xs text-[#065F46] dark:text-emerald-400">
+                      <td className="py-3 font-mono text-xs text-[#176B45] dark:text-[#48B884]">
                         <Link to={`/campaigns/${p.caseId}`} className="hover:underline">
                           {p.caseCode}
                         </Link>
@@ -180,7 +180,13 @@ export function DonorDashboardPage() {
                       <td className="py-3 text-end font-medium tabular-nums">
                         {formatDzd(p.amountDzd, locale)}
                       </td>
-                      <td className="py-3 text-end text-xs text-[#065F46] dark:text-emerald-400">
+                      <td
+                        className={`py-3 text-end text-xs font-medium ${
+                          p.status === 'pending_gateway'
+                            ? 'text-[#8A5E0B] dark:text-[#D9A441]'
+                            : 'text-[#176B45] dark:text-[#48B884]'
+                        }`}
+                      >
                         {t(`statuses.${p.status}`)}
                       </td>
                       <td className="py-3 text-end">
@@ -219,6 +225,15 @@ export function DonorDashboardPage() {
               <DialogHeader>
                 <DialogTitle>{t('discover.receiptTitle')}</DialogTitle>
               </DialogHeader>
+              {selectedReceipt.status === 'pending_gateway' && (
+                <div
+                  role="status"
+                  className="mt-3 flex items-start gap-2 rounded-lg border border-amber-400/70 bg-amber-50 px-3 py-2.5 text-xs text-amber-950 dark:border-amber-700/70 dark:bg-amber-950/50 dark:text-amber-100"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+                  <span>{t('discover.pledgePendingGatewayBody')}</span>
+                </div>
+              )}
               {(selectedReceipt.isDemo || selectedReceipt.paymentMode === 'demo') && (
                 <div
                   role="status"
@@ -228,38 +243,38 @@ export function DonorDashboardPage() {
                   <span dir="ltr">{DEMO_PAYMENT_NOTICE}</span>
                 </div>
               )}
-              <div className="mt-4 space-y-3 rounded-xl border border-[#E2DDD3] bg-[#F7F4EE] p-5 text-sm dark:border-stone-700 dark:bg-stone-800">
+              <div className="mt-4 space-y-3 rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] p-5 text-sm dark:border-[#25382F] dark:bg-[#0D1411]">
                 <div className="flex justify-between">
-                  <span className="text-[#57534E] dark:text-stone-400">
+                  <span className="text-[#526058] dark:text-[#B4C4BA]">
                     {t('discover.receiptNumber')}
                   </span>
-                  <span className="font-mono font-semibold text-[#065F46] dark:text-emerald-400">
+                  <span className="font-mono font-semibold text-[#176B45] dark:text-[#48B884]">
                     {selectedReceipt.receiptNumber}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#57534E] dark:text-stone-400">
+                  <span className="text-[#526058] dark:text-[#B4C4BA]">
                     {t('discover.receiptCase')}
                   </span>
                   <span className="font-mono">{selectedReceipt.caseCode}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#57534E] dark:text-stone-400">
+                  <span className="text-[#526058] dark:text-[#B4C4BA]">
                     {t('discover.receiptAmount')}
                   </span>
-                  <span className="font-semibold text-[#065F46] dark:text-emerald-400 tabular-nums">
+                  <span className="font-semibold text-[#176B45] dark:text-[#48B884] tabular-nums">
                     {formatDzd(selectedReceipt.amountDzd, locale)}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#57534E] dark:text-stone-400">
+                  <span className="text-[#526058] dark:text-[#B4C4BA]">
                     {t('discover.receiptMethod')}
                   </span>
                   <span>{t(`discover.paymentMethods.${selectedReceipt.paymentMethod}`)}</span>
                 </div>
                 {selectedReceipt.gatewayReference && (
                   <div className="flex justify-between">
-                    <span className="text-[#57534E] dark:text-stone-400">
+                    <span className="text-[#526058] dark:text-[#B4C4BA]">
                       {t('discover.receiptGatewayRef')}
                     </span>
                     <span className="font-mono text-xs" dir="ltr">
@@ -268,13 +283,13 @@ export function DonorDashboardPage() {
                   </div>
                 )}
                 <div className="flex justify-between">
-                  <span className="text-[#57534E] dark:text-stone-400">
+                  <span className="text-[#526058] dark:text-[#B4C4BA]">
                     {t('discover.receiptStatus')}
                   </span>
                   <span>{t(`statuses.${selectedReceipt.status}`)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#57534E] dark:text-stone-400">
+                  <span className="text-[#526058] dark:text-[#B4C4BA]">
                     {t('discover.receiptDate')}
                   </span>
                   <span className="font-mono">{selectedReceipt.createdAt.slice(0, 10)}</span>

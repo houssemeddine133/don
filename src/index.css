@@ -7,16 +7,18 @@
     --font-sans: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
-    --background: #FAFAF9;
-    --foreground: #18181B;
+    --background: #F8FAF9;
+    --foreground: #202A25;
     --surface: #FFFFFF;
-    --surface-muted: #F4F4F5;
-    --border-hairline: #E4E4E7;
-    --primary: #065F46;
-    --primary-hover: #047857;
-    --primary-soft: #ECFDF5;
+    --surface-muted: #EFF4F1;
+    --border-hairline: #DCE5DF;
+    --primary: #176B45;
+    --primary-hover: #125637;
+    --primary-soft: #E8F5ED;
     --primary-foreground: #FFFFFF;
-    --muted-foreground: #52525B;
+    --accent: #D9A441;
+    --accent-foreground: #4A3408;
+    --muted-foreground: #4E5E56;
   }
 
   html {
@@ -27,12 +29,16 @@
   }
 
   html.dark {
-    --background: #0E1512;
-    --foreground: #F5F2EB;
-    --surface: #151F1B;
-    --surface-muted: #1D2B25;
-    --border-hairline: #273831;
-    --muted-foreground: #B8C2BD;
+    --background: #0D1411;
+    --foreground: #F2F6F3;
+    --surface: #131E19;
+    --surface-muted: #1B2923;
+    --border-hairline: #25382F;
+    --primary: #228B5B;
+    --primary-hover: #176B45;
+    --primary-soft: #132C20;
+    --accent: #D9A441;
+    --muted-foreground: #B0BEB7;
   }
 
   html[dir='rtl'] {

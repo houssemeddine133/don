@@ -86,13 +86,13 @@ function getStatusBadgeClass(status: CaseStatus): string {
     case 'goal_reached':
     case 'funded':
     case 'transfer_completed':
-      return 'bg-emerald-50 text-[#065F46] dark:bg-emerald-950/60 dark:text-emerald-300';
+      return 'bg-[#E8F5ED] text-[#176B45] dark:bg-[#176B45]/20 dark:text-[#48B884]';
     case 'pending_review':
-      return 'bg-amber-50 text-[#A16207] dark:bg-amber-950/50 dark:text-amber-300';
+      return 'bg-amber-50 text-[#8A5E0B] dark:bg-amber-950/50 dark:text-amber-300';
     case 'rejected':
       return 'bg-red-50 text-[#991B1B] dark:bg-red-950/50 dark:text-red-300';
     default:
-      return 'bg-stone-100 text-[#52525B] dark:bg-stone-800 dark:text-stone-300';
+      return 'bg-[#EFF4F1] text-[#526058] dark:bg-[#1A2821] dark:text-[#B4C4BA]';
   }
 }
 
@@ -549,23 +549,23 @@ export function AdminDashboardPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
-      <div className="flex flex-col justify-between gap-4 border-b border-[#E4E4E7] pb-6 dark:border-stone-800 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-4 border-b border-[#DCE5DF] pb-6 dark:border-[#25382F] sm:flex-row sm:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-display text-3xl font-semibold tracking-tight text-[#065F46] dark:text-emerald-400">
+            <h1 className="font-display text-3xl font-semibold tracking-tight text-[#176B45] dark:text-[#48B884]">
               {t('dashboards.adminTitle')}
             </h1>
             {user && isStaffRole(user.role) && (
               <span
                 data-testid="admin-current-role-badge"
-                className="inline-flex items-center gap-1 rounded-md bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#065F46] dark:bg-emerald-950/60 dark:text-emerald-300"
+                className="inline-flex items-center gap-1 rounded-md bg-[#E8F5ED] px-2.5 py-1 text-xs font-semibold text-[#176B45] dark:bg-emerald-950/60 dark:text-[#48B884]"
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
                 {t(`staffRoles.${user.role}`)}
               </span>
             )}
           </div>
-          <p className="mt-1.5 text-sm text-[#52525B] dark:text-stone-400">
+          <p className="mt-1.5 text-sm text-[#526058] dark:text-[#B4C4BA]">
             {t('dashboards.adminSubtitle')}
           </p>
         </div>
@@ -595,16 +595,16 @@ export function AdminDashboardPage() {
       </div>
 
       {!isSessionRestoring && (!user || !isStaffRole(user.role)) && (
-        <div className="mt-6 rounded-xl border border-[#E4E4E7] bg-[#F4F4F5] p-4 text-sm text-[#18181B] dark:border-stone-800 dark:bg-stone-900 dark:text-stone-200">
+        <div className="mt-6 rounded-xl border border-[#DCE5DF] bg-[#EFF4F1] p-4 text-sm text-[#202A25] dark:border-[#25382F] dark:bg-stone-900 dark:text-[#F2F6F3]">
           {t('dashboards.authRequired')}{' '}
-          <Link to="/login" className="font-semibold text-[#065F46] underline dark:text-emerald-400">
+          <Link to="/login" className="font-semibold text-[#176B45] underline dark:text-[#48B884]">
             {t('nav.signIn')}
           </Link>
         </div>
       )}
 
       {actionMessage && (
-        <div className="mt-6 rounded-xl border border-[#065F46]/30 bg-[#ECFDF5] p-4 text-sm font-medium text-[#065F46] dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+        <div className="mt-6 rounded-xl border border-[#176B45]/30 bg-[#E8F5ED] p-4 text-sm font-medium text-[#176B45] dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-[#48B884]">
           {actionMessage}
         </div>
       )}
@@ -615,12 +615,12 @@ export function AdminDashboardPage() {
           <div className="mt-8 grid grid-cols-2 gap-4 lg:grid-cols-5">
             <Card>
               <CardHeader className="pb-2">
-                <p className="text-xs text-[#52525B] dark:text-stone-400">
+                <p className="text-xs text-[#526058] dark:text-[#B4C4BA]">
                   {t('dashboards.kpiTotalDonations')}
                 </p>
               </CardHeader>
               <CardContent>
-                <p className="font-display text-xl font-semibold text-[#065F46] dark:text-emerald-400 tabular-nums">
+                <p className="font-display text-xl font-semibold text-[#176B45] dark:text-[#48B884] tabular-nums">
                   {formatDzd(stats?.totalCollectedDzd || 0, locale)}
                 </p>
               </CardContent>
@@ -628,12 +628,12 @@ export function AdminDashboardPage() {
 
             <Card>
               <CardHeader className="pb-2">
-                <p className="text-xs text-[#52525B] dark:text-stone-400">
+                <p className="text-xs text-[#526058] dark:text-[#B4C4BA]">
                   {t('dashboards.kpiTotalBeneficiaries')}
                 </p>
               </CardHeader>
               <CardContent>
-                <p className="font-display text-2xl font-semibold text-[#18181B] dark:text-stone-100 tabular-nums">
+                <p className="font-display text-2xl font-semibold text-[#202A25] dark:text-[#F2F6F3] tabular-nums">
                   {stats?.beneficiariesHelpedCount || 0}
                 </p>
               </CardContent>
@@ -641,7 +641,7 @@ export function AdminDashboardPage() {
 
             <Card>
               <CardHeader className="pb-2">
-                <p className="text-xs text-[#52525B] dark:text-stone-400">
+                <p className="text-xs text-[#526058] dark:text-[#B4C4BA]">
                   {t('dashboards.kpiPendingRequests')}
                 </p>
               </CardHeader>
@@ -654,12 +654,12 @@ export function AdminDashboardPage() {
 
             <Card>
               <CardHeader className="pb-2">
-                <p className="text-xs text-[#52525B] dark:text-stone-400">
+                <p className="text-xs text-[#526058] dark:text-[#B4C4BA]">
                   {t('dashboards.kpiApprovedRequests')}
                 </p>
               </CardHeader>
               <CardContent>
-                <p className="font-display text-2xl font-semibold text-[#065F46] dark:text-emerald-400 tabular-nums">
+                <p className="font-display text-2xl font-semibold text-[#176B45] dark:text-[#48B884] tabular-nums">
                   {approvedRequestsCount}
                 </p>
               </CardContent>
@@ -667,12 +667,12 @@ export function AdminDashboardPage() {
 
             <Card>
               <CardHeader className="pb-2">
-                <p className="text-xs text-[#52525B] dark:text-stone-400">
+                <p className="text-xs text-[#526058] dark:text-[#B4C4BA]">
                   {t('dashboards.kpiCompletedTransfers')}
                 </p>
               </CardHeader>
               <CardContent>
-                <p className="font-display text-2xl font-semibold text-[#065F46] dark:text-emerald-400 tabular-nums">
+                <p className="font-display text-2xl font-semibold text-[#176B45] dark:text-[#48B884] tabular-nums">
                   {completedTransfersCount}
                 </p>
               </CardContent>
@@ -680,7 +680,7 @@ export function AdminDashboardPage() {
           </div>
 
           {/* Admin Navigation Tabs */}
-          <div className="mt-8 flex flex-wrap gap-2 border-b border-[#E4E4E7] pb-3 dark:border-stone-800">
+          <div className="mt-8 flex flex-wrap gap-2 border-b border-[#DCE5DF] pb-3 dark:border-[#25382F]">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
@@ -689,8 +689,8 @@ export function AdminDashboardPage() {
                 onClick={() => setActiveTab(tab.id)}
                 className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   activeTab === tab.id
-                    ? 'bg-[#065F46] text-white'
-                    : 'bg-[#F4F4F5] text-[#18181B] hover:bg-[#E4E4E7] dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700'
+                    ? 'bg-[#176B45] text-white'
+                    : 'bg-[#EFF4F1] text-[#202A25] hover:bg-[#DCE5DF] dark:bg-stone-800 dark:text-[#F2F6F3] dark:hover:bg-stone-700'
                 }`}
               >
                 {tab.label}
@@ -720,8 +720,8 @@ export function AdminDashboardPage() {
                         onClick={() => setCampaignFilter(f.id)}
                         className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           campaignFilter === f.id
-                            ? 'bg-[#065F46] text-white'
-                            : 'bg-[#F4F4F5] text-[#18181B] hover:bg-[#E4E4E7] dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700'
+                            ? 'bg-[#176B45] text-white'
+                            : 'bg-[#EFF4F1] text-[#202A25] hover:bg-[#DCE5DF] dark:bg-stone-800 dark:text-[#F2F6F3] dark:hover:bg-stone-700'
                         }`}
                       >
                         {f.label} ({campaignFilterCounts[f.id]})
@@ -731,13 +731,13 @@ export function AdminDashboardPage() {
                 </CardHeader>
                 <CardContent>
                   {loading ? (
-                    <p className="text-sm text-[#52525B]">Loading...</p>
+                    <p className="text-sm text-[#526058]">Loading...</p>
                   ) : filteredCampaigns.length === 0 ? (
-                    <p className="py-4 text-sm text-[#52525B] dark:text-stone-400">
+                    <p className="py-4 text-sm text-[#526058] dark:text-[#B4C4BA]">
                       {t('dashboards.noFilteredCampaigns')}
                     </p>
                   ) : (
-                    <ul className="divide-y divide-[#E4E4E7] dark:divide-stone-800">
+                    <ul className="divide-y divide-[#DCE5DF] dark:divide-[#25382F]">
                       {filteredCampaigns.map((c) => (
                         <li
                           key={c.id}
@@ -746,7 +746,7 @@ export function AdminDashboardPage() {
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono font-semibold text-[#065F46] dark:text-emerald-400">
+                              <span className="font-mono font-semibold text-[#176B45] dark:text-[#48B884]">
                                 {c.publicCode}
                               </span>
                               <span>·</span>
@@ -761,15 +761,15 @@ export function AdminDashboardPage() {
                                 {t(`statuses.${c.status}`)}
                               </span>
                             </div>
-                            <span className="font-mono text-[#52525B] dark:text-stone-400">
+                            <span className="font-mono text-[#526058] dark:text-[#B4C4BA]">
                               Auto-Check: {c.autoCheckScore}/100
                             </span>
                           </div>
 
-                          <p className="text-sm font-semibold text-[#18181B] dark:text-stone-100">
+                          <p className="text-sm font-semibold text-[#202A25] dark:text-[#F2F6F3]">
                             {c.title[locale]}
                           </p>
-                          <p className="text-xs text-[#52525B] dark:text-stone-400">
+                          <p className="text-xs text-[#526058] dark:text-[#B4C4BA]">
                             {c.summary[locale]}
                           </p>
 
@@ -866,19 +866,19 @@ export function AdminDashboardPage() {
                 </CardHeader>
                 <CardContent>
                   {reviewQueue.length === 0 ? (
-                    <p className="py-4 text-sm text-[#52525B] dark:text-stone-400">
+                    <p className="py-4 text-sm text-[#526058] dark:text-[#B4C4BA]">
                       No assistance requests in queue.
                     </p>
                   ) : (
-                    <ul className="divide-y divide-[#E4E4E7] dark:divide-stone-800">
+                    <ul className="divide-y divide-[#DCE5DF] dark:divide-[#25382F]">
                       {reviewQueue.map((req) => (
                         <li
                           key={req.id}
                           className="flex flex-col justify-between gap-4 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-start"
                         >
                           <div className="space-y-1.5">
-                            <div className="flex flex-wrap items-center gap-2 text-xs text-[#52525B] dark:text-stone-400">
-                              <span className="font-mono font-semibold text-[#065F46] dark:text-emerald-400">
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-[#526058] dark:text-[#B4C4BA]">
+                              <span className="font-mono font-semibold text-[#176B45] dark:text-[#48B884]">
                                 {req.referenceTicket}
                               </span>
                               <span>·</span>
@@ -886,26 +886,26 @@ export function AdminDashboardPage() {
                               <span>·</span>
                               <span>{t(`categories.${req.category}`)}</span>
                               <span>·</span>
-                              <span className="font-semibold tabular-nums text-[#18181B] dark:text-stone-100">
+                              <span className="font-semibold tabular-nums text-[#202A25] dark:text-[#F2F6F3]">
                                 {formatDzd(req.requestedAmountDzd, locale)}
                               </span>
                             </div>
 
                             {req.applicantFullName && (
-                              <p className="text-xs font-semibold text-[#18181B] dark:text-stone-200">
+                              <p className="text-xs font-semibold text-[#202A25] dark:text-[#F2F6F3]">
                                 {t('dashboards.privateNameLabel')}: {req.applicantFullName} ·{' '}
                                 {req.householdSize} {t('featured.dependents')}
                               </p>
                             )}
 
-                            <p className="text-sm text-[#18181B] dark:text-stone-200">
+                            <p className="text-sm text-[#202A25] dark:text-[#F2F6F3]">
                               {req.situationSummary}
                             </p>
 
                             <div className="flex flex-wrap items-center gap-3 text-xs">
                               {req.maskedPayoutAccount && (
                                 <span
-                                  className="inline-flex items-center gap-1 font-mono text-[#065F46] dark:text-emerald-400"
+                                  className="inline-flex items-center gap-1 font-mono text-[#176B45] dark:text-[#48B884]"
                                   dir="ltr"
                                 >
                                   <LockKeyhole className="h-3.5 w-3.5" />
@@ -919,7 +919,7 @@ export function AdminDashboardPage() {
                                   type="button"
                                   size="sm"
                                   variant="ghost"
-                                  className="h-7 px-2 text-xs text-[#065F46] dark:text-emerald-400"
+                                  className="h-7 px-2 text-xs text-[#176B45] dark:text-[#48B884]"
                                   onClick={() =>
                                     handleViewPrivateDoc(req.documentFilename!, {
                                       request: req,
@@ -1039,7 +1039,7 @@ export function AdminDashboardPage() {
                             ))}
                         </Select>
                         {selectedRequestObj?.maskedPayoutAccount && (
-                          <p className="text-[11px] font-mono text-[#065F46] dark:text-emerald-400" dir="ltr">
+                          <p className="text-[11px] font-mono text-[#176B45] dark:text-[#48B884]" dir="ltr">
                             {t('dashboards.maskedAccountLabel')}: {selectedRequestObj.maskedPayoutAccount}
                           </p>
                         )}
@@ -1111,19 +1111,19 @@ export function AdminDashboardPage() {
                 <Card>
                   <CardHeader>
                     <CardTitle>{t('dashboards.transferTitle')}</CardTitle>
-                    <p className="text-xs text-[#52525B] dark:text-stone-400">
+                    <p className="text-xs text-[#526058] dark:text-[#B4C4BA]">
                       {t('dashboards.transferSubtitle')}
                     </p>
                   </CardHeader>
                   <CardContent>
                     {transfers.length === 0 ? (
-                      <p className="py-4 text-sm text-[#52525B] dark:text-stone-400">
+                      <p className="py-4 text-sm text-[#526058] dark:text-[#B4C4BA]">
                         {t('requestAid.noTransfersYet')}
                       </p>
                     ) : (
                       <div className="overflow-x-auto">
                         <table className="w-full text-start text-sm">
-                          <thead className="border-b border-[#E4E4E7] text-xs uppercase text-[#52525B] dark:border-stone-800 dark:text-stone-400">
+                          <thead className="border-b border-[#DCE5DF] text-xs uppercase text-[#526058] dark:border-[#25382F] dark:text-[#B4C4BA]">
                             <tr>
                               <th className="py-3 text-start">{t('dashboards.transferReference')}</th>
                               <th className="py-3 text-start">{t('dashboards.maskedAccountLabel')}</th>
@@ -1132,14 +1132,14 @@ export function AdminDashboardPage() {
                               <th className="py-3 text-end" />
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-[#E4E4E7] dark:divide-stone-800">
+                          <tbody className="divide-y divide-[#DCE5DF] dark:divide-[#25382F]">
                             {transfers.map((tr) => (
                               <tr key={tr.id}>
                                 <td className="py-3 text-xs">
-                                  <div className="font-mono font-semibold text-[#065F46] dark:text-emerald-400">
+                                  <div className="font-mono font-semibold text-[#176B45] dark:text-[#48B884]">
                                     {tr.referenceCode}
                                   </div>
-                                  <div className="text-[#52525B] dark:text-stone-400">
+                                  <div className="text-[#526058] dark:text-[#B4C4BA]">
                                     {tr.beneficiaryDisplayLabel}
                                   </div>
                                 </td>
@@ -1150,7 +1150,7 @@ export function AdminDashboardPage() {
                                   {formatDzd(tr.amountDzd, locale)}
                                 </td>
                                 <td className="py-3 text-xs">
-                                  <span className="rounded-md bg-[#ECFDF5] px-2 py-0.5 font-semibold text-[#065F46] dark:bg-emerald-950/50 dark:text-emerald-300">
+                                  <span className="rounded-md bg-[#E8F5ED] px-2 py-0.5 font-semibold text-[#176B45] dark:bg-emerald-950/50 dark:text-[#48B884]">
                                     {t(`statuses.${tr.status}`)}
                                   </span>
                                 </td>
@@ -1216,7 +1216,7 @@ export function AdminDashboardPage() {
                 <CardHeader className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                   <div>
                     <CardTitle>{t('dashboards.transactionsTitle')}</CardTitle>
-                    <p className="mt-1 text-xs text-[#52525B] dark:text-stone-400">
+                    <p className="mt-1 text-xs text-[#526058] dark:text-[#B4C4BA]">
                       {t('dashboards.transactionsSubtitle')}
                     </p>
                   </div>
@@ -1252,7 +1252,7 @@ export function AdminDashboardPage() {
                 <CardContent>
                   <div className="overflow-x-auto">
                     <table className="w-full text-start text-sm">
-                      <thead className="border-b border-[#E4E4E7] text-xs uppercase text-[#52525B] dark:border-stone-800 dark:text-stone-400">
+                      <thead className="border-b border-[#DCE5DF] text-xs uppercase text-[#526058] dark:border-[#25382F] dark:text-[#B4C4BA]">
                         <tr>
                           <th className="py-3 text-start">{t('discover.receiptNumber')}</th>
                           <th className="py-3 text-start">{t('discover.receiptCase')}</th>
@@ -1262,15 +1262,15 @@ export function AdminDashboardPage() {
                           <th className="py-3 text-end">{t('discover.receiptDate')}</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#E4E4E7] dark:divide-stone-800">
+                      <tbody className="divide-y divide-[#DCE5DF] dark:divide-[#25382F]">
                         {donations.slice(0, 30).map((d) => (
                           <tr key={d.id}>
-                            <td className="py-3 font-mono text-xs text-[#065F46] dark:text-emerald-400">
+                            <td className="py-3 font-mono text-xs text-[#176B45] dark:text-[#48B884]">
                               {d.receiptNumber}
                             </td>
                             <td className="py-3 text-xs">
                               <span className="font-mono font-semibold">{d.caseCode}</span>
-                              <span className="ms-2 text-[#52525B] dark:text-stone-400">
+                              <span className="ms-2 text-[#526058] dark:text-[#B4C4BA]">
                                 ({d.isAnonymous ? t('campaignDetail.anonymousDonor') : d.donorDisplayName})
                               </span>
                             </td>
@@ -1283,7 +1283,7 @@ export function AdminDashboardPage() {
                             <td className="py-3 text-end text-xs">
                               {t(`statuses.${d.status}`)}
                             </td>
-                            <td className="py-3 text-end font-mono text-xs text-[#52525B] dark:text-stone-400">
+                            <td className="py-3 text-end font-mono text-xs text-[#526058] dark:text-[#B4C4BA]">
                               {d.createdAt.slice(0, 10)}
                             </td>
                           </tr>
@@ -1303,7 +1303,7 @@ export function AdminDashboardPage() {
                 <CardContent>
                   <div className="overflow-x-auto">
                     <table className="w-full text-start text-sm">
-                      <thead className="border-b border-[#E4E4E7] text-xs uppercase text-[#52525B] dark:border-stone-800 dark:text-stone-400">
+                      <thead className="border-b border-[#DCE5DF] text-xs uppercase text-[#526058] dark:border-[#25382F] dark:text-[#B4C4BA]">
                         <tr>
                           <th className="py-3 text-start">{t('auth.fullName')}</th>
                           <th className="py-3 text-start">{t('auth.email')}</th>
@@ -1312,7 +1312,7 @@ export function AdminDashboardPage() {
                           <th className="py-3 text-end" />
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#E4E4E7] dark:divide-stone-800">
+                      <tbody className="divide-y divide-[#DCE5DF] dark:divide-[#25382F]">
                         {users.map((u) => (
                           <tr key={u.id}>
                             <td className="py-3 font-medium">{u.fullName}</td>
@@ -1357,7 +1357,7 @@ export function AdminDashboardPage() {
                                       : t('dashboards.suspendUser')}
                                   </Button>
                                 ) : (
-                                  <span className="text-xs font-semibold text-[#065F46] dark:text-emerald-400">
+                                  <span className="text-xs font-semibold text-[#176B45] dark:text-[#48B884]">
                                     {t('adminManage.protectedOwnerBadge')}
                                   </span>
                                 )}
@@ -1379,11 +1379,11 @@ export function AdminDashboardPage() {
                 </CardHeader>
                 <CardContent>
                   {fraudReports.length === 0 ? (
-                    <p className="text-sm text-[#52525B] dark:text-stone-400">
+                    <p className="text-sm text-[#526058] dark:text-[#B4C4BA]">
                       No suspicious activity reports filed.
                     </p>
                   ) : (
-                    <ul className="divide-y divide-[#E4E4E7] dark:divide-stone-800">
+                    <ul className="divide-y divide-[#DCE5DF] dark:divide-[#25382F]">
                       {fraudReports.map((rep) => (
                         <li key={rep.id} className="space-y-2 py-4 first:pt-0 last:pb-0">
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1392,7 +1392,7 @@ export function AdminDashboardPage() {
                             </span>
                             <span className="font-mono uppercase">{rep.status}</span>
                           </div>
-                          <p className="text-sm text-[#18181B] dark:text-stone-200">{rep.details}</p>
+                          <p className="text-sm text-[#202A25] dark:text-[#F2F6F3]">{rep.details}</p>
                           <div className="flex flex-wrap gap-2">
                             <Button
                               type="button"
@@ -1435,32 +1435,32 @@ export function AdminDashboardPage() {
                   <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                     <div>
                       <CardTitle>{t('dashboards.feedbackTitle')}</CardTitle>
-                      <p className="mt-1 text-xs text-[#52525B] dark:text-stone-400">
+                      <p className="mt-1 text-xs text-[#526058] dark:text-[#B4C4BA]">
                         {t('dashboards.feedbackSubtitle')}
                       </p>
                     </div>
                     <div className="grid grid-cols-3 gap-3 text-center">
-                      <div className="rounded-lg border border-[#E4E4E7] bg-[#FAFAF9] px-3 py-2 dark:border-stone-800 dark:bg-stone-900">
-                        <p className="text-[11px] text-[#52525B] dark:text-stone-400">
+                      <div className="rounded-lg border border-[#DCE5DF] bg-[#F8FAF9] px-3 py-2 dark:border-[#25382F] dark:bg-stone-900">
+                        <p className="text-[11px] text-[#526058] dark:text-[#B4C4BA]">
                           {t('dashboards.feedbackTotalCount')}
                         </p>
-                        <p className="font-display text-lg font-semibold text-[#18181B] dark:text-stone-100 tabular-nums">
+                        <p className="font-display text-lg font-semibold text-[#202A25] dark:text-[#F2F6F3] tabular-nums">
                           {feedbackItems.length}
                         </p>
                       </div>
-                      <div className="rounded-lg border border-[#E4E4E7] bg-[#FAFAF9] px-3 py-2 dark:border-stone-800 dark:bg-stone-900">
-                        <p className="text-[11px] text-[#52525B] dark:text-stone-400">
+                      <div className="rounded-lg border border-[#DCE5DF] bg-[#F8FAF9] px-3 py-2 dark:border-[#25382F] dark:bg-stone-900">
+                        <p className="text-[11px] text-[#526058] dark:text-[#B4C4BA]">
                           {t('dashboards.feedbackPendingCount')}
                         </p>
                         <p className="font-display text-lg font-semibold text-[#B45309] dark:text-amber-400 tabular-nums">
                           {pendingFeedbackCount}
                         </p>
                       </div>
-                      <div className="rounded-lg border border-[#E4E4E7] bg-[#FAFAF9] px-3 py-2 dark:border-stone-800 dark:bg-stone-900">
-                        <p className="text-[11px] text-[#52525B] dark:text-stone-400">
+                      <div className="rounded-lg border border-[#DCE5DF] bg-[#F8FAF9] px-3 py-2 dark:border-[#25382F] dark:bg-stone-900">
+                        <p className="text-[11px] text-[#526058] dark:text-[#B4C4BA]">
                           {t('dashboards.feedbackAverageRating')}
                         </p>
-                        <p className="font-display text-lg font-semibold text-[#065F46] dark:text-emerald-400 tabular-nums">
+                        <p className="font-display text-lg font-semibold text-[#176B45] dark:text-[#48B884] tabular-nums">
                           {averageFeedbackRating} ★
                         </p>
                       </div>
@@ -1470,7 +1470,7 @@ export function AdminDashboardPage() {
                   {/* Filters: Status, Category, Rating */}
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-[#52525B] dark:text-stone-400">
+                      <label className="mb-1 block text-xs font-medium text-[#526058] dark:text-[#B4C4BA]">
                         {t('dashboards.feedbackFilterStatus')}
                       </label>
                       <Select
@@ -1487,7 +1487,7 @@ export function AdminDashboardPage() {
                       </Select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-[#52525B] dark:text-stone-400">
+                      <label className="mb-1 block text-xs font-medium text-[#526058] dark:text-[#B4C4BA]">
                         {t('dashboards.feedbackFilterCategory')}
                       </label>
                       <Select
@@ -1507,7 +1507,7 @@ export function AdminDashboardPage() {
                       </Select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-[#52525B] dark:text-stone-400">
+                      <label className="mb-1 block text-xs font-medium text-[#526058] dark:text-[#B4C4BA]">
                         {t('dashboards.feedbackFilterRating')}
                       </label>
                       <Select
@@ -1535,12 +1535,12 @@ export function AdminDashboardPage() {
                   {filteredFeedback.length === 0 ? (
                     <p
                       data-testid="admin-feedback-empty"
-                      className="py-6 text-center text-sm text-[#52525B] dark:text-stone-400"
+                      className="py-6 text-center text-sm text-[#526058] dark:text-[#B4C4BA]"
                     >
                       {t('dashboards.feedbackNoItems')}
                     </p>
                   ) : (
-                    <ul className="divide-y divide-[#E4E4E7] dark:divide-stone-800">
+                    <ul className="divide-y divide-[#DCE5DF] dark:divide-[#25382F]">
                       {filteredFeedback.map((item) => (
                         <li
                           key={item.id}
@@ -1556,23 +1556,23 @@ export function AdminDashboardPage() {
                                     className={`h-3.5 w-3.5 ${
                                       star <= item.rating
                                         ? 'fill-[#B45309] text-[#B45309] dark:fill-amber-400 dark:text-amber-400'
-                                        : 'text-[#E4E4E7] dark:text-stone-700'
+                                        : 'text-[#DCE5DF] dark:text-stone-700'
                                     }`}
                                   />
                                 ))}
                               </div>
-                              <span className="font-semibold text-[#18181B] dark:text-stone-100">
+                              <span className="font-semibold text-[#202A25] dark:text-[#F2F6F3]">
                                 {item.name || t('dashboards.feedbackAnonymousVisitor')}
                               </span>
                               <span>·</span>
-                              <span className="rounded-md bg-[#F4F4F5] px-2 py-0.5 font-medium text-[#18181B] dark:bg-stone-800 dark:text-stone-200">
+                              <span className="rounded-md bg-[#EFF4F1] px-2 py-0.5 font-medium text-[#202A25] dark:bg-stone-800 dark:text-[#F2F6F3]">
                                 {t(`feedback.categories.${item.category}`)}
                               </span>
                               <span
                                 data-testid={`admin-feedback-status-${item.id}`}
                                 className={`rounded-md px-2 py-0.5 font-semibold ${
                                   item.status === 'reviewed'
-                                    ? 'bg-emerald-50 text-[#065F46] dark:bg-emerald-950/60 dark:text-emerald-300'
+                                    ? 'bg-emerald-50 text-[#176B45] dark:bg-emerald-950/60 dark:text-[#48B884]'
                                     : 'bg-amber-50 text-[#A16207] dark:bg-amber-950/50 dark:text-amber-300'
                                 }`}
                               >
@@ -1581,12 +1581,12 @@ export function AdminDashboardPage() {
                                   : t('dashboards.feedbackStatusPending')}
                               </span>
                             </div>
-                            <span className="font-mono text-[#52525B] dark:text-stone-400 tabular-nums">
+                            <span className="font-mono text-[#526058] dark:text-[#B4C4BA] tabular-nums">
                               {item.createdAt.slice(0, 10)}
                             </span>
                           </div>
 
-                          <p className="text-sm leading-relaxed text-[#18181B] dark:text-stone-200">
+                          <p className="text-sm leading-relaxed text-[#202A25] dark:text-[#F2F6F3]">
                             {item.message}
                           </p>
 
@@ -1644,16 +1644,16 @@ export function AdminDashboardPage() {
                   <CardTitle>{t('dashboards.auditTrail')}</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <ul className="divide-y divide-[#E4E4E7] dark:divide-stone-800">
+                  <ul className="divide-y divide-[#DCE5DF] dark:divide-[#25382F]">
                     {auditLogs.map((log) => (
                       <li key={log.id} className="py-3 text-xs">
-                        <div className="flex items-center justify-between text-[#52525B] dark:text-stone-400">
-                          <span className="font-mono font-semibold text-[#065F46] dark:text-emerald-400">
+                        <div className="flex items-center justify-between text-[#526058] dark:text-[#B4C4BA]">
+                          <span className="font-mono font-semibold text-[#176B45] dark:text-[#48B884]">
                             {log.action}
                           </span>
                           <span className="tabular-nums">{log.createdAt.slice(0, 10)}</span>
                         </div>
-                        <p className="mt-1 text-sm text-[#18181B] dark:text-stone-200">{log.summary}</p>
+                        <p className="mt-1 text-sm text-[#202A25] dark:text-[#F2F6F3]">{log.summary}</p>
                       </li>
                     ))}
                   </ul>
@@ -1684,23 +1684,23 @@ export function AdminDashboardPage() {
                 <span dir="ltr">{t('dashboards.demoTransferNotice')}</span>
               </div>
 
-              <div className="mt-4 space-y-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAF9] p-5 text-xs dark:border-stone-700 dark:bg-stone-800">
+              <div className="mt-4 space-y-2.5 rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] p-5 text-xs dark:border-stone-700 dark:bg-stone-800">
                 <div className="flex justify-between">
-                  <span className="text-[#52525B] dark:text-stone-400">
+                  <span className="text-[#526058] dark:text-[#B4C4BA]">
                     {t('dashboards.transferReceipt')}
                   </span>
-                  <span className="font-mono font-semibold text-[#065F46] dark:text-emerald-400">
+                  <span className="font-mono font-semibold text-[#176B45] dark:text-[#48B884]">
                     {receiptTransfer.receiptReference}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#52525B] dark:text-stone-400">
+                  <span className="text-[#526058] dark:text-[#B4C4BA]">
                     {t('dashboards.transferReference')}
                   </span>
                   <span className="font-mono">{receiptTransfer.referenceCode}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#52525B] dark:text-stone-400">
+                  <span className="text-[#526058] dark:text-[#B4C4BA]">
                     {t('dashboards.maskedAccountLabel')}
                   </span>
                   <span className="font-mono" dir="ltr">
@@ -1708,21 +1708,21 @@ export function AdminDashboardPage() {
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#52525B] dark:text-stone-400">
+                  <span className="text-[#526058] dark:text-[#B4C4BA]">
                     {t('dashboards.transferAmountLabel')}
                   </span>
-                  <span className="font-semibold text-[#065F46] dark:text-emerald-400 tabular-nums">
+                  <span className="font-semibold text-[#176B45] dark:text-[#48B884] tabular-nums">
                     {formatDzd(receiptTransfer.amountDzd, locale)}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#52525B] dark:text-stone-400">
+                  <span className="text-[#526058] dark:text-[#B4C4BA]">
                     {t('discover.receiptStatus')}
                   </span>
                   <span className="font-semibold">{t(`statuses.${receiptTransfer.status}`)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#52525B] dark:text-stone-400">
+                  <span className="text-[#526058] dark:text-[#B4C4BA]">
                     {t('discover.receiptDate')}
                   </span>
                   <span className="font-mono">{receiptTransfer.createdAt.slice(0, 10)}</span>
