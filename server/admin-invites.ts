@@ -1,5 +1,9 @@
 import crypto from 'node:crypto';
-import { resolveEffectivePermissions, sanitizePermissionsForRole } from '../src/lib/admin-rbac.ts';
+import {
+  normalizeEmail,
+  resolveEffectivePermissions,
+  sanitizePermissionsForRole,
+} from '../src/lib/admin-rbac.ts';
 import type {
   AdminInvitationRecord,
   AdminInvitationStatus,
@@ -7,6 +11,37 @@ import type {
   AdminRoleRecord,
   AdminStaffRole,
 } from '../src/types/database.ts';
+
+const fallbackSecrets = new Map<string, string>();
+
+// Derive a stable HMAC secret across serverless instances when persistent env keys exist
+export function deriveServerSecret(
+  purpose: string,
+  env: Record<string, string | undefined> = process.env
+): string {
+  const explicit = env.SESSION_SECRET?.trim();
+  if (explicit) {
+    return crypto.createHash('sha256').update(`${explicit}:${purpose}`).digest('hex');
+  }
+
+  const persistentSeed =
+    env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    env.VITE_SUPABASE_ANON_KEY?.trim() ||
+    env.SUPABASE_URL?.trim();
+
+  if (persistentSeed) {
+    return crypto
+      .createHash('sha256')
+      .update(`sadaqati:${purpose}:${persistentSeed}`)
+      .digest('hex');
+  }
+
+  const existing = fallbackSecrets.get(purpose);
+  if (existing) return existing;
+  const generated = crypto.randomBytes(32).toString('hex');
+  fallbackSecrets.set(purpose, generated);
+  return generated;
+}
 
 // Extract and trim an invitation token, even if a user accidentally pasted a full invite URL
 export function normalizeInviteToken(rawInput: unknown): string {
@@ -32,6 +67,96 @@ export function normalizeInviteToken(rawInput: unknown): string {
 
 export function hashInviteToken(rawToken: string): string {
   return crypto.createHash('sha256').update(normalizeInviteToken(rawToken)).digest('hex');
+}
+
+export interface SignedInvitePayload {
+  id: string;
+  email: string;
+  fullName: string;
+  assignedRole: 'admin' | 'moderator';
+  permissions: AdminPermission[];
+  invitedByEmail: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export function createSignedInviteToken(
+  payload: SignedInvitePayload,
+  secret: string
+): string {
+  const normalizedRole: 'admin' | 'moderator' =
+    payload.assignedRole === 'moderator' ? 'moderator' : 'admin';
+  const compact = {
+    id: payload.id,
+    e: normalizeEmail(payload.email),
+    n: payload.fullName.trim(),
+    r: normalizedRole,
+    p: sanitizePermissionsForRole(normalizedRole, payload.permissions),
+    by: normalizeEmail(payload.invitedByEmail),
+    exp: payload.expiresAt,
+    iat: payload.createdAt,
+  };
+  const encoded = Buffer.from(JSON.stringify(compact), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(`sdi1.${encoded}`).digest('base64url');
+  return `sdi1.${encoded}.${sig}`;
+}
+
+export function verifySignedInviteToken(
+  rawInput: unknown,
+  secret: string
+): AdminInvitationRecord | null {
+  const token = normalizeInviteToken(rawInput);
+  if (!token.startsWith('sdi1.')) return null;
+
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+
+  const [, encoded, sig] = parts;
+  if (!encoded || !sig) return null;
+
+  const expectedSig = crypto
+    .createHmac('sha256', secret)
+    .update(`sdi1.${encoded}`)
+    .digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+
+  try {
+    const decoded = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as {
+      id?: string;
+      e?: string;
+      n?: string;
+      r?: string;
+      p?: string[];
+      by?: string;
+      exp?: string;
+      iat?: string;
+    };
+
+    if (!decoded.id || !decoded.e || !decoded.exp) return null;
+    const assignedRole: 'admin' | 'moderator' =
+      decoded.r === 'moderator' ? 'moderator' : 'admin';
+    const expiresMs = new Date(decoded.exp).getTime();
+    const isExpired = Number.isFinite(expiresMs) && expiresMs < Date.now();
+
+    return {
+      id: String(decoded.id),
+      email: normalizeEmail(decoded.e),
+      fullName: String(decoded.n || 'Invited Administrator'),
+      assignedRole,
+      permissions: sanitizePermissionsForRole(assignedRole, decoded.p),
+      status: isExpired ? 'expired' : 'pending',
+      invitedByEmail: normalizeEmail(decoded.by || ''),
+      expiresAt: String(decoded.exp),
+      acceptedAt: null,
+      createdAt: String(decoded.iat || new Date().toISOString()),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function parseAdminPermissionsField(

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  createSignedInviteToken,
+  deriveServerSecret,
   hashInviteToken,
   isSupabaseDuplicateUserError,
   mapSupabaseAdminInvitationRow,
@@ -8,7 +10,65 @@ import {
   mergeAdminInvitations,
   mergeAdminRoles,
   normalizeInviteToken,
+  verifySignedInviteToken,
 } from './admin-invites.ts';
+
+test('deriveServerSecret is deterministic across instances when Supabase env is configured', () => {
+  const envA = { SUPABASE_SERVICE_ROLE_KEY: 'service-key-xyz' };
+  const envB = { SUPABASE_SERVICE_ROLE_KEY: 'service-key-xyz' };
+  assert.equal(deriveServerSecret('admin-invite', envA), deriveServerSecret('admin-invite', envB));
+  assert.notEqual(deriveServerSecret('admin-invite', envA), deriveServerSecret('session', envA));
+});
+
+test('createSignedInviteToken and verifySignedInviteToken verify valid invites and reject tampering', () => {
+  const secret = 'test-signing-secret-12345';
+  const token = createSignedInviteToken(
+    {
+      id: '11111111-1111-4111-8111-111111111111',
+      email: 'HoussemMaamar65@gmail.com',
+      fullName: 'Houssem Moderator',
+      assignedRole: 'moderator',
+      permissions: ['review_requests', 'verify_documents', 'manage_admins'],
+      invitedByEmail: 'houssemmhr213@gmail.com',
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      createdAt: '2026-12-17T00:00:00.000Z',
+    },
+    secret
+  );
+
+  assert.ok(token.startsWith('sdi1.'));
+
+  const verified = verifySignedInviteToken(
+    `https://sada9ati-h.vercel.app/accept-admin-invite?token=${token}`,
+    secret
+  );
+  assert.ok(verified);
+  assert.equal(verified.email, 'houssemmaamar65@gmail.com');
+  assert.equal(verified.assignedRole, 'moderator');
+  assert.equal(verified.status, 'pending');
+  assert.deepEqual(verified.permissions, ['review_requests', 'verify_documents']);
+
+  // Tampering with signature or wrong secret fails verification
+  assert.equal(verifySignedInviteToken(`${token}x`, secret), null);
+  assert.equal(verifySignedInviteToken(token, 'wrong-secret'), null);
+
+  // Expired signed token reports expired status
+  const expiredToken = createSignedInviteToken(
+    {
+      id: '22222222-2222-4222-8222-222222222222',
+      email: 'expired@example.org',
+      fullName: 'Expired',
+      assignedRole: 'admin',
+      permissions: ['review_requests'],
+      invitedByEmail: 'houssemmhr213@gmail.com',
+      expiresAt: '2020-01-01T00:00:00.000Z',
+      createdAt: '2020-01-01T00:00:00.000Z',
+    },
+    secret
+  );
+  const expiredVerified = verifySignedInviteToken(expiredToken, secret);
+  assert.equal(expiredVerified?.status, 'expired');
+});
 
 test('normalizeInviteToken trims whitespace and extracts token from pasted full URLs', () => {
   assert.equal(normalizeInviteToken('  abc123_XYZ  '), 'abc123_XYZ');

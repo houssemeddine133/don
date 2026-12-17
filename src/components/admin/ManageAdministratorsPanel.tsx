@@ -385,6 +385,7 @@ export function ManageAdministratorsPanel({
       {error && (
         <div
           role="alert"
+          dir="auto"
           className="rounded-xl border border-red-300 bg-red-50 p-3.5 text-xs font-medium text-[#991B1B] dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
         >
           {error}

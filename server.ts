@@ -85,6 +85,8 @@ import {
   resolveValidSupabaseUserUuid,
 } from './server/assistance.ts';
 import {
+  createSignedInviteToken,
+  deriveServerSecret,
   hashInviteToken,
   isSupabaseDuplicateUserError,
   mapSupabaseAdminInvitationRow,
@@ -92,6 +94,7 @@ import {
   mergeAdminInvitations,
   mergeAdminRoles,
   normalizeInviteToken,
+  verifySignedInviteToken,
 } from './server/admin-invites.ts';
 import { getPaymentGatewayStatuses, prepareDonationPayment } from './server/payments.ts';
 import {
@@ -234,7 +237,13 @@ async function findSupabaseAdminRoleRow(
 async function findSupabaseAuthUserByEmail(
   supabaseAdmin: ReturnType<typeof createServerSupabaseAdmin>,
   email: string
-): Promise<{ id: string; email?: string; user_metadata?: Record<string, unknown>; created_at?: string } | null> {
+): Promise<{
+  id: string;
+  email?: string;
+  user_metadata?: Record<string, unknown>;
+  app_metadata?: Record<string, unknown>;
+  created_at?: string;
+} | null> {
   if (!supabaseAdmin) return null;
   const cleanEmail = normalizeEmail(email);
   if (!cleanEmail) return null;
@@ -246,7 +255,15 @@ async function findSupabaseAuthUserByEmail(
     });
     if (error || !data?.users) return null;
     const match = data.users.find((u) => normalizeEmail(u.email || '') === cleanEmail);
-    return match ? (match as { id: string; email?: string; user_metadata?: Record<string, unknown>; created_at?: string }) : null;
+    return match
+      ? (match as {
+          id: string;
+          email?: string;
+          user_metadata?: Record<string, unknown>;
+          app_metadata?: Record<string, unknown>;
+          created_at?: string;
+        })
+      : null;
   } catch {
     return null;
   }
@@ -277,7 +294,34 @@ async function resolveAdminInvitationEverywhere(rawToken: string) {
     }
   }
 
-  return findAdminInvitationByTokenHash(tokenHash);
+  const localInvite = findAdminInvitationByTokenHash(tokenHash);
+  if (localInvite) {
+    return localInvite;
+  }
+
+  // Stateless cryptographic fallback when SQLite is cold or Supabase admin_invitations table is absent
+  const verifiedSigned = verifySignedInviteToken(cleanToken, INVITE_SIGNING_SECRET);
+  if (verifiedSigned) {
+    return (
+      upsertMirroredAdminInvitation(
+        {
+          id: verifiedSigned.id,
+          email: verifiedSigned.email,
+          full_name: verifiedSigned.fullName,
+          assigned_role: verifiedSigned.assignedRole,
+          permissions: verifiedSigned.permissions,
+          status: verifiedSigned.status,
+          invited_by_email: verifiedSigned.invitedByEmail,
+          expires_at: verifiedSigned.expiresAt,
+          accepted_at: verifiedSigned.acceptedAt,
+          created_at: verifiedSigned.createdAt,
+        },
+        tokenHash
+      ) || verifiedSigned
+    );
+  }
+
+  return null;
 }
 
 async function loadMergedAdminManagementData() {
@@ -307,6 +351,39 @@ async function loadMergedAdminManagementData() {
           return upsertMirroredAdminRole(rec) || mapSupabaseAdminRoleRow(rec);
         });
         admins = mergeAdminRoles(remoteRoles, admins);
+      } else {
+        // Fallback: reconstruct delegated admins from trusted Auth app_metadata when admin_roles table is absent
+        const { data: usersPage } = await supabaseAdmin.auth.admin.listUsers({
+          page: 1,
+          perPage: 200,
+        });
+        if (usersPage?.users) {
+          const authRoles = usersPage.users
+            .filter((u) => {
+              const role = (u.app_metadata as Record<string, unknown> | undefined)?.admin_role;
+              return role === 'admin' || role === 'moderator';
+            })
+            .map((u) => {
+              const appMeta = (u.app_metadata || {}) as Record<string, unknown>;
+              const userMeta = (u.user_metadata || {}) as Record<string, unknown>;
+              const rec: Record<string, unknown> = {
+                id: u.id,
+                user_id: u.id,
+                email: normalizeEmail(u.email || ''),
+                full_name: String(userMeta.full_name || u.email || 'Administrator'),
+                admin_role: appMeta.admin_role,
+                permissions: appMeta.admin_permissions,
+                is_active: appMeta.admin_active !== false,
+                is_platform_owner: false,
+                invited_by: appMeta.invited_by || getPlatformOwnerEmail(),
+                added_at: u.created_at || new Date().toISOString(),
+              };
+              return upsertMirroredAdminRole(rec) || mapSupabaseAdminRoleRow(rec);
+            });
+          if (authRoles.length > 0) {
+            admins = mergeAdminRoles(authRoles, admins);
+          }
+        }
       }
 
       if (!invitesRes.error && Array.isArray(invitesRes.data)) {
@@ -342,6 +419,25 @@ async function resolveAdminRoleEverywhere(id: string) {
           mapSupabaseAdminRoleRow(data as Record<string, unknown>)
         );
       }
+
+      const { data: userRes } = await supabaseAdmin.auth.admin.getUserById(id);
+      const u = userRes?.user;
+      const appMeta = (u?.app_metadata || {}) as Record<string, unknown>;
+      if (u && (appMeta.admin_role === 'admin' || appMeta.admin_role === 'moderator')) {
+        const userMeta = (u.user_metadata || {}) as Record<string, unknown>;
+        return upsertMirroredAdminRole({
+          id: u.id,
+          user_id: u.id,
+          email: normalizeEmail(u.email || ''),
+          full_name: String(userMeta.full_name || u.email || 'Administrator'),
+          admin_role: appMeta.admin_role,
+          permissions: appMeta.admin_permissions,
+          is_active: appMeta.admin_active !== false,
+          is_platform_owner: false,
+          invited_by: appMeta.invited_by || getPlatformOwnerEmail(),
+          added_at: u.created_at || new Date().toISOString(),
+        });
+      }
     } catch {
       // Fallback to null
     }
@@ -355,7 +451,8 @@ const __dirname = path.dirname(__filename);
 
 const IS_VERCEL = Boolean(process.env.VERCEL || process.env.VERCEL_ENV || process.env.NOW_REGION);
 const PORT = Number(process.env.PORT) || 3000;
-const TOKEN_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+const TOKEN_SECRET = deriveServerSecret('session');
+const INVITE_SIGNING_SECRET = deriveServerSecret('admin-invite');
 
 const UPLOADS_BASE_DIR = IS_VERCEL
   ? path.join(os.tmpdir(), 'sadaqati-data', 'uploads')
@@ -2441,22 +2538,40 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
       const finalFullName = fullName.length >= 2 ? fullName : targetUser.fullName || invite.fullName;
       const nowIso = new Date().toISOString();
 
-      // Persist administrator activation to Supabase when configured so serverless instances agree
+      // Persist administrator activation to Supabase Auth app_metadata + profiles + RBAC tables
       if (supabaseAdmin && isUuidString(targetUser.id)) {
         try {
-          await supabaseAdmin.from('profiles').upsert(
-            {
-              id: targetUser.id,
-              role: invite.assignedRole,
-              full_name: finalFullName,
-              wilaya: targetUser.wilaya || 'Algiers',
-              country: targetUser.country || 'Algeria',
-              preferred_locale: targetUser.preferredLocale || 'ar',
-              organizer_approved: true,
-              account_status: 'active',
+          await supabaseAdmin.auth.admin.updateUserById(targetUser.id, {
+            app_metadata: {
+              admin_role: invite.assignedRole,
+              admin_permissions: invite.permissions,
+              admin_active: true,
+              invited_by: invite.invitedByEmail,
             },
-            { onConflict: 'id' }
-          );
+            user_metadata: {
+              full_name: finalFullName,
+            },
+          });
+
+          const profilePayload = {
+            id: targetUser.id,
+            role: invite.assignedRole,
+            full_name: finalFullName,
+            wilaya: targetUser.wilaya || 'Algiers',
+            country: targetUser.country || 'Algeria',
+            preferred_locale: targetUser.preferredLocale || 'ar',
+            organizer_approved: true,
+            account_status: 'active',
+          };
+          const { error: profErr } = await supabaseAdmin
+            .from('profiles')
+            .upsert(profilePayload, { onConflict: 'id' });
+          if (profErr && invite.assignedRole === 'moderator') {
+            // Legacy DBs prior to migration 006 may not yet include 'moderator' in user_role enum
+            await supabaseAdmin
+              .from('profiles')
+              .upsert({ ...profilePayload, role: 'admin' }, { onConflict: 'id' });
+          }
 
           const existingSupabaseRole = await findSupabaseAdminRoleRow(
             supabaseAdmin,
@@ -2497,7 +2612,7 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
             .update({ status: 'accepted', accepted_at: nowIso })
             .eq('id', invite.id);
         } catch (err) {
-          console.error('Supabase admin invite acceptance sync error:', err);
+          console.warn('Supabase optional RBAC table sync notice:', err);
         }
       }
 
@@ -3939,11 +4054,26 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
 
     const assignedRole = assignedRoleInput as 'admin' | 'moderator';
     const permissions = sanitizePermissionsForRole(assignedRole, req.body?.permissions);
-    const rawToken = crypto.randomBytes(24).toString('base64url');
-    const tokenHash = hashInviteToken(rawToken);
+    const invitationId = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    const rawToken = createSignedInviteToken(
+      {
+        id: invitationId,
+        email,
+        fullName,
+        assignedRole,
+        permissions,
+        invitedByEmail: superAdmin.email,
+        expiresAt,
+        createdAt,
+      },
+      INVITE_SIGNING_SECRET
+    );
+    const tokenHash = hashInviteToken(rawToken);
 
     const invitation = createAdminInvitation({
+      id: invitationId,
       email,
       fullName,
       assignedRole,
@@ -3952,6 +4082,7 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
       invitedByUserId: superAdmin.userId,
       invitedByEmail: superAdmin.email,
       expiresAt,
+      createdAt,
     });
 
     if (supabaseAdmin) {
@@ -3987,20 +4118,11 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
         }
 
         if (supaErr) {
-          console.error('Supabase admin invitation insert error:', supaErr);
-          revokeAdminInvitation(invitation.id);
-          res.status(500).json({
-            error: 'Unable to store administrator invitation in Supabase. Please ensure RBAC migrations (006 & 009) are applied.',
-          });
-          return;
+          // Signed sdi1.* token still enables cross-instance verification even if 006 tables are not yet applied
+          console.warn('Supabase admin_invitations table unavailable; continuing with signed invite token:', supaErr.message);
         }
       } catch (err) {
-        console.error('Supabase admin invitation sync error:', err);
-        revokeAdminInvitation(invitation.id);
-        res.status(500).json({
-          error: 'Unable to reach Supabase while creating administrator invitation.',
-        });
-        return;
+        console.warn('Supabase admin_invitations sync notice; continuing with signed invite token:', err);
       }
     }
 
@@ -4091,17 +4213,29 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
     }
 
     const supabaseAdmin = createServerSupabaseAdmin();
-    if (supabaseAdmin && isUuidString(target.id)) {
-      await supabaseAdmin
-        .from('admin_roles')
-        .update({
-          admin_role: nextRole,
-          permissions: nextPermissions,
-          is_active: nextActive,
-        })
-        .eq('id', target.id);
+    if (supabaseAdmin) {
+      if (isUuidString(target.id)) {
+        await supabaseAdmin
+          .from('admin_roles')
+          .update({
+            admin_role: nextRole,
+            permissions: nextPermissions,
+            is_active: nextActive,
+          })
+          .eq('id', target.id);
+      }
 
       if (target.userId && isUuidString(target.userId)) {
+        await supabaseAdmin.auth.admin
+          .updateUserById(target.userId, {
+            app_metadata: {
+              admin_role: nextRole,
+              admin_permissions: nextPermissions,
+              admin_active: nextActive,
+            },
+          })
+          .catch(() => {});
+
         await supabaseAdmin
           .from('profiles')
           .update({
@@ -4150,9 +4284,21 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
     }
 
     const supabaseAdmin = createServerSupabaseAdmin();
-    if (supabaseAdmin && isUuidString(target.id)) {
-      await supabaseAdmin.from('admin_roles').delete().eq('id', target.id);
+    if (supabaseAdmin) {
+      if (isUuidString(target.id)) {
+        await supabaseAdmin.from('admin_roles').delete().eq('id', target.id);
+      }
       if (target.userId && isUuidString(target.userId)) {
+        await supabaseAdmin.auth.admin
+          .updateUserById(target.userId, {
+            app_metadata: {
+              admin_role: null,
+              admin_permissions: [],
+              admin_active: false,
+            },
+          })
+          .catch(() => {});
+
         await supabaseAdmin
           .from('profiles')
           .update({ role: 'donor', account_status: 'active' })

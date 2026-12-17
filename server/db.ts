@@ -2381,6 +2381,7 @@ export function listAdminInvitations(): AdminInvitationRecord[] {
 }
 
 export function createAdminInvitation(input: {
+  id?: string;
   email: string;
   fullName: string;
   assignedRole: 'admin' | 'moderator';
@@ -2389,10 +2390,11 @@ export function createAdminInvitation(input: {
   invitedByUserId: string;
   invitedByEmail: string;
   expiresAt: string;
+  createdAt?: string;
 }): AdminInvitationRecord {
   const db = getDb();
-  const id = crypto.randomUUID();
-  const now = new Date().toISOString();
+  const id = input.id || crypto.randomUUID();
+  const now = input.createdAt || new Date().toISOString();
   const email = normalizeEmail(input.email);
   const sanitized = sanitizePermissionsForRole(input.assignedRole, input.permissions);
 

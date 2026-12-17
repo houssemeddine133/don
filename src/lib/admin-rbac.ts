@@ -133,6 +133,7 @@ export interface SupabaseAuthUserLike {
   id: string;
   email?: string | null;
   user_metadata?: Record<string, unknown> | null;
+  app_metadata?: Record<string, unknown> | null;
   created_at?: string | null;
 }
 
@@ -154,6 +155,19 @@ export function buildSupabaseUserProfile(params: {
     };
   }
   if (!isOwner && adminRoleRow && adminRoleRow.is_active === false) {
+    return {
+      profile: null,
+      blockedError: 'This administrator account has been deactivated by the Super Admin.',
+    };
+  }
+
+  const appMeta = (supaUser.app_metadata || {}) as Record<string, unknown>;
+  const hasAppMetaAdmin =
+    !isOwner &&
+    !adminRoleRow &&
+    (appMeta.admin_role === 'admin' || appMeta.admin_role === 'moderator');
+
+  if (hasAppMetaAdmin && appMeta.admin_active === false) {
     return {
       profile: null,
       blockedError: 'This administrator account has been deactivated by the Super Admin.',
@@ -182,6 +196,14 @@ export function buildSupabaseUserProfile(params: {
     adminPermissions = sanitizePermissionsForRole(
       delegatedRole,
       Array.isArray(adminRoleRow.permissions) ? (adminRoleRow.permissions as string[]) : undefined
+    );
+  } else if (hasAppMetaAdmin) {
+    const delegatedRole: 'admin' | 'moderator' =
+      appMeta.admin_role === 'moderator' ? 'moderator' : 'admin';
+    resolvedRole = delegatedRole;
+    adminPermissions = sanitizePermissionsForRole(
+      delegatedRole,
+      Array.isArray(appMeta.admin_permissions) ? (appMeta.admin_permissions as string[]) : undefined
     );
   } else if (resolvedRole === 'admin' || resolvedRole === 'moderator') {
     adminPermissions = resolveEffectivePermissions(resolvedRole);

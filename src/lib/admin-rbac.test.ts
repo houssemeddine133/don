@@ -178,3 +178,40 @@ test('buildSupabaseUserProfile preserves delegated admin and moderator permissio
   assert.equal(spoofed.profile?.role, 'donor');
   assert.equal(spoofed.profile?.isPlatformOwner, false);
 });
+
+test('buildSupabaseUserProfile falls back to trusted app_metadata when admin_roles table row is unavailable', () => {
+  const modId = '44444444-4444-4444-8444-444444444444';
+  const res = buildSupabaseUserProfile({
+    supaUser: {
+      id: modId,
+      email: 'houssemmaamar65@gmail.com',
+      app_metadata: {
+        admin_role: 'moderator',
+        admin_permissions: ['review_requests', 'verify_documents', 'manage_admins'],
+        admin_active: true,
+      },
+    },
+    profileRow: { role: 'donor', full_name: 'Houssem Mod' },
+    adminRoleRow: null,
+  });
+
+  assert.ok(res.profile);
+  assert.equal(res.profile.role, 'moderator');
+  assert.deepEqual(res.profile.adminPermissions, ['review_requests', 'verify_documents']);
+
+  const deactivated = buildSupabaseUserProfile({
+    supaUser: {
+      id: modId,
+      email: 'houssemmaamar65@gmail.com',
+      app_metadata: {
+        admin_role: 'moderator',
+        admin_active: false,
+      },
+    },
+    profileRow: { role: 'donor' },
+    adminRoleRow: null,
+  });
+
+  assert.equal(deactivated.profile, null);
+  assert.ok(deactivated.blockedError?.includes('deactivated'));
+});
