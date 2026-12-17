@@ -655,7 +655,7 @@ export function RequestAssistancePage() {
                 )}
 
                 {submitError && (
-                  <p className="text-sm font-medium text-[#991B1B] dark:text-red-400">
+                  <p dir="auto" className="text-sm font-medium text-[#991B1B] dark:text-red-400">
                     {submitError}
                   </p>
                 )}

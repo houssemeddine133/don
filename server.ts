@@ -71,9 +71,16 @@ import {
   updateFraudReportStatus,
   updateUserPasswordHash,
   updateUserProfile,
+  upsertMirroredAssistanceRequest,
   upsertMirroredCampaign,
   verifyAssistanceRequestAndPublish,
 } from './server/db.ts';
+import {
+  buildAssistanceSupabasePayloads,
+  classifySupabaseAssistanceError,
+  generateUniqueAssistanceTicket,
+  resolveValidSupabaseUserUuid,
+} from './server/assistance.ts';
 import { getPaymentGatewayStatuses, prepareDonationPayment } from './server/payments.ts';
 import {
   createServerSupabaseAdmin,
@@ -1284,33 +1291,105 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
           ? `${payload.wilaya} — ${city}`.slice(0, 120)
           : payload.wilaya;
 
-    const ticket = `REQ-2026-${String(getAssistanceRequestCount() + 101).padStart(3, '0')}`;
+    let ticket = generateUniqueAssistanceTicket();
     const recordId = crypto.randomUUID();
+    const validBeneficiaryUuid = resolveValidSupabaseUserUuid(session?.userId);
 
     const supabaseAdmin = createServerSupabaseAdmin();
     if (supabaseAdmin) {
-      const { error } = await supabaseAdmin.from('assistance_requests').insert({
+      if (validBeneficiaryUuid && session) {
+        try {
+          await supabaseAdmin.from('profiles').upsert(
+            {
+              id: validBeneficiaryUuid,
+              role:
+                session.role === 'donor' ||
+                session.role === 'beneficiary' ||
+                session.role === 'organizer'
+                  ? session.role
+                  : 'beneficiary',
+              full_name: session.fullName || payload.applicantFullName || 'Beneficiary',
+              wilaya: session.wilaya || payload.wilaya,
+              country: session.country || 'Algeria',
+              preferred_locale: session.preferredLocale || 'ar',
+            },
+            { onConflict: 'id', ignoreDuplicates: true }
+          );
+        } catch {
+          // Non-blocking profile ensure; FK retry below handles any remaining edge case
+        }
+      }
+
+      const { coreRow, fullRow } = buildAssistanceSupabasePayloads({
         id: recordId,
-        beneficiary_user_id: session?.userId || null,
-        applicant_full_name: payload.applicantFullName || null,
-        reference_ticket: ticket,
+        referenceTicket: ticket,
+        beneficiaryUserId: validBeneficiaryUuid,
+        applicantFullName: payload.applicantFullName || null,
         category: payload.category,
         wilaya: formattedLocation,
-        requested_amount_dzd: payload.requestedAmountDzd,
-        household_size: payload.householdSize,
-        situation_summary: payload.situationSummary.trim(),
-        private_contact_email: payload.privateContactEmail.trim(),
-        private_contact_phone: payload.privateContactPhone.trim(),
-        payout_method: payload.payoutMethod || null,
-        payout_account_holder: payload.payoutAccountHolder || null,
-        payout_account_number: payload.payoutAccountNumber
-          ? payload.payoutAccountNumber.replace(/[\s-]/g, '').trim()
-          : null,
-        payout_bank_name: payload.payoutBankName || null,
-        document_filename: payload.documentFilename || null,
-        status: 'pending_review',
+        requestedAmountDzd: payload.requestedAmountDzd,
+        householdSize: payload.householdSize,
+        situationSummary: payload.situationSummary,
+        privateContactEmail: payload.privateContactEmail,
+        privateContactPhone: payload.privateContactPhone,
+        payoutMethod: payload.payoutMethod || null,
+        payoutAccountHolder: payload.payoutAccountHolder || null,
+        payoutAccountNumber: payload.payoutAccountNumber || null,
+        payoutBankName: payload.payoutBankName || null,
+        documentFilename: payload.documentFilename,
       });
-      if (error) {
+
+      let candidateRow: Record<string, unknown> = { ...fullRow };
+      let lastInsertError: { code?: string; message?: string; details?: string } | null = null;
+
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        const { error } = await supabaseAdmin.from('assistance_requests').insert(candidateRow);
+        if (!error) {
+          lastInsertError = null;
+          break;
+        }
+        lastInsertError = error;
+        const kind = classifySupabaseAssistanceError(error);
+        if (kind === 'duplicate_ticket') {
+          ticket = generateUniqueAssistanceTicket();
+          candidateRow = { ...candidateRow, reference_ticket: ticket };
+          continue;
+        }
+        if (kind === 'missing_column') {
+          candidateRow = {
+            ...coreRow,
+            reference_ticket: ticket,
+            beneficiary_user_id: candidateRow.beneficiary_user_id,
+            category: candidateRow.category,
+            situation_summary: candidateRow.situation_summary,
+          };
+          continue;
+        }
+        if (kind === 'fk_beneficiary') {
+          candidateRow = { ...candidateRow, beneficiary_user_id: null };
+          continue;
+        }
+        if (kind === 'invalid_category_enum') {
+          const currentSummary = String(candidateRow.situation_summary || '');
+          const prefixedSummary = currentSummary.startsWith('[')
+            ? currentSummary
+            : `[${payload.category}] ${currentSummary}`;
+          candidateRow = {
+            ...candidateRow,
+            category: 'food_relief',
+            situation_summary: prefixedSummary,
+          };
+          continue;
+        }
+        break;
+      }
+
+      if (lastInsertError) {
+        console.error(
+          'Supabase assistance request insert error:',
+          lastInsertError.code,
+          lastInsertError.message
+        );
         res.status(500).json({ error: 'Unable to store assistance request securely.' });
         return;
       }
@@ -3080,29 +3159,13 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
             const seenTickets = new Set(reviewQueue.map((r) => r.referenceTicket));
             for (const row of supaReqs) {
               const rec = row as Record<string, unknown>;
+              const mirrored = upsertMirroredAssistanceRequest(rec);
               const ticket = String(rec.reference_ticket || rec.id);
               if (seenTickets.has(ticket)) continue;
               seenTickets.add(ticket);
-              reviewQueue.push({
-                id: String(rec.id),
-                referenceTicket: ticket,
-                beneficiaryUserId: rec.beneficiary_user_id ? String(rec.beneficiary_user_id) : null,
-                applicantFullName: rec.applicant_full_name ? String(rec.applicant_full_name) : null,
-                category: (rec.category as CaseCategory) || 'general_sadaqah',
-                wilaya: String(rec.wilaya || 'Algiers'),
-                requestedAmountDzd: Number(rec.requested_amount_dzd || 0),
-                householdSize: Number(rec.household_size || 1),
-                situationSummary: String(rec.situation_summary || ''),
-                payoutMethod: rec.payout_method ? (String(rec.payout_method) as PayoutMethod) : null,
-                maskedPayoutAccount: rec.payout_account_number
-                  ? maskAccountNumber(String(rec.payout_account_number))
-                  : null,
-                payoutBankName: rec.payout_bank_name ? String(rec.payout_bank_name) : null,
-                documentFilename: rec.document_filename ? String(rec.document_filename) : null,
-                linkedCaseId: rec.linked_case_id ? String(rec.linked_case_id) : null,
-                status: (rec.status as CaseStatus) || 'pending_review',
-                createdAt: String(rec.created_at || new Date().toISOString()),
-              });
+              if (mirrored) {
+                reviewQueue.push(mirrored);
+              }
             }
           }
         }
@@ -3224,13 +3287,26 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
   app.post('/api/admin/requests/:id/verify', requirePermission('approve_reject_requests'), async (req: AuthenticatedRequest, res) => {
     const user = req.sessionUser!;
     const reqId = req.params.id;
-    const allRequests = listAssistanceRequestsForAdmin();
-    const item = allRequests.find((r) => r.id === reqId);
+    let allRequests = listAssistanceRequestsForAdmin();
+    let item = allRequests.find((r) => r.id === reqId);
+
+    const supabaseAdmin = createServerSupabaseAdmin();
+    if (!item && supabaseAdmin && isUuidString(reqId)) {
+      const { data: remoteRow } = await supabaseAdmin
+        .from('assistance_requests')
+        .select('*')
+        .eq('id', reqId)
+        .maybeSingle();
+      if (remoteRow) {
+        item = upsertMirroredAssistanceRequest(remoteRow as Record<string, unknown>) || undefined;
+      }
+    }
+
     if (!item) {
       res.status(404).json({ error: 'Assistance request not found.' });
       return;
     }
-    if (item.status === 'verified') {
+    if (item.status === 'verified' || item.status === 'fundraising') {
       res.status(409).json({ error: 'Request is already verified.' });
       return;
     }
@@ -3243,6 +3319,22 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
     }
 
     await syncCampaignToSupabase(result.verifiedCase);
+    if (supabaseAdmin && isUuidString(reqId)) {
+      try {
+        const { error: verifySyncErr } = await supabaseAdmin
+          .from('assistance_requests')
+          .update({ status: 'fundraising' })
+          .eq('id', reqId);
+        if (verifySyncErr) {
+          await supabaseAdmin
+            .from('assistance_requests')
+            .update({ status: 'verified' })
+            .eq('id', reqId);
+        }
+      } catch (err) {
+        console.error('Supabase assistance request verify status sync fallback:', err);
+      }
+    }
 
     if (item.beneficiaryUserId) {
       addNotification({
@@ -3263,13 +3355,40 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
     res.json({ verifiedCase: result.verifiedCase, requestStatus: 'verified' });
   });
 
-  app.post('/api/admin/requests/:id/reject', requirePermission('approve_reject_requests'), (req: AuthenticatedRequest, res) => {
+  app.post('/api/admin/requests/:id/reject', requirePermission('approve_reject_requests'), async (req: AuthenticatedRequest, res) => {
     const user = req.sessionUser!;
-    const rejected = rejectAssistanceRequest(req.params.id);
+    const reqId = req.params.id;
+    let rejected = rejectAssistanceRequest(reqId);
+
+    const supabaseAdmin = createServerSupabaseAdmin();
+    if (!rejected && supabaseAdmin && isUuidString(reqId)) {
+      const { data: remoteRow } = await supabaseAdmin
+        .from('assistance_requests')
+        .select('*')
+        .eq('id', reqId)
+        .maybeSingle();
+      if (remoteRow) {
+        upsertMirroredAssistanceRequest(remoteRow as Record<string, unknown>);
+        rejected = rejectAssistanceRequest(reqId);
+      }
+    }
+
     if (!rejected) {
       res.status(404).json({ error: 'Assistance request not found.' });
       return;
     }
+
+    if (supabaseAdmin && isUuidString(reqId)) {
+      try {
+        await supabaseAdmin
+          .from('assistance_requests')
+          .update({ status: 'rejected' })
+          .eq('id', reqId);
+      } catch (err) {
+        console.error('Supabase assistance request reject status sync fallback:', err);
+      }
+    }
+
     if (rejected.beneficiaryUserId) {
       addNotification({
         userId: rejected.beneficiaryUserId,

@@ -1604,6 +1604,68 @@ export function listAssistanceRequestsForAdmin(): AssistanceRequestRecord[] {
   return rows.map((r) => mapAssistanceRequestRow(db, r, true));
 }
 
+export function upsertMirroredAssistanceRequest(
+  row: Record<string, unknown>
+): AssistanceRequestRecord | null {
+  const db = getDb();
+  const id = row.id ? String(row.id) : '';
+  const ticket = row.reference_ticket ? String(row.reference_ticket) : '';
+  if (!id || !ticket) return null;
+
+  const existing = db
+    .prepare('SELECT id, status, linked_case_id FROM assistance_requests WHERE id = ? OR reference_ticket = ?')
+    .get(id, ticket) as { id: string; status: string; linked_case_id: string | null } | undefined;
+
+  if (existing) {
+    const nextStatus = row.status ? String(row.status) : existing.status;
+    const nextLinkedCaseId = row.linked_case_id ? String(row.linked_case_id) : existing.linked_case_id;
+    db.prepare('UPDATE assistance_requests SET status = ?, linked_case_id = ? WHERE id = ?').run(
+      nextStatus,
+      nextLinkedCaseId,
+      existing.id
+    );
+    const updated = db
+      .prepare('SELECT * FROM assistance_requests WHERE id = ?')
+      .get(existing.id) as Record<string, unknown>;
+    return mapAssistanceRequestRow(db, updated, true);
+  }
+
+  db.prepare(`
+    INSERT OR IGNORE INTO assistance_requests (
+      id, reference_ticket, beneficiary_user_id, applicant_full_name, category, wilaya,
+      requested_amount_dzd, household_size, situation_summary,
+      private_contact_email, private_contact_phone, payout_method,
+      payout_account_holder, payout_account_number, payout_bank_name,
+      document_filename, linked_case_id, status, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    ticket,
+    row.beneficiary_user_id ? String(row.beneficiary_user_id) : null,
+    row.applicant_full_name ? String(row.applicant_full_name) : null,
+    String(row.category || 'general_sadaqah'),
+    String(row.wilaya || 'Algiers'),
+    Math.max(1, Math.round(Number(row.requested_amount_dzd || 0))),
+    Math.max(1, Math.round(Number(row.household_size || 1))),
+    String(row.situation_summary || ''),
+    String(row.private_contact_email || 'confidential@example.org'),
+    String(row.private_contact_phone || '+213000000000'),
+    row.payout_method ? String(row.payout_method) : null,
+    row.payout_account_holder ? String(row.payout_account_holder) : null,
+    row.payout_account_number ? String(row.payout_account_number) : null,
+    row.payout_bank_name ? String(row.payout_bank_name) : null,
+    row.document_filename ? String(row.document_filename) : null,
+    row.linked_case_id ? String(row.linked_case_id) : null,
+    String(row.status || 'pending_review'),
+    String(row.created_at || new Date().toISOString())
+  );
+
+  const inserted = db
+    .prepare('SELECT * FROM assistance_requests WHERE id = ?')
+    .get(id) as Record<string, unknown> | undefined;
+  return inserted ? mapAssistanceRequestRow(db, inserted, true) : null;
+}
+
 export function listRecentApprovedRequestsPublic(limit = 6): RecentApprovedRequestSummary[] {
   const db = getDb();
   const rows = db
