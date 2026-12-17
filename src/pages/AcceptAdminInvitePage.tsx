@@ -7,6 +7,7 @@ import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../contexts/AuthContext';
+import { useSupabase } from '../contexts/SupabaseContext';
 import type { AdminPermission } from '../types/database';
 
 interface ValidatedInvite {
@@ -23,10 +24,11 @@ interface ValidatedInvite {
 export function AcceptAdminInvitePage() {
   const { t } = useI18n();
   const { user, token: authToken, setSessionDirect } = useAuth();
+  const { client: supabaseClient } = useSupabase();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const inviteToken = searchParams.get('token') || '';
+  const inviteToken = (searchParams.get('token') || '').trim();
   const [loading, setLoading] = useState(true);
   const [invite, setInvite] = useState<ValidatedInvite | null>(null);
   const [hasExistingAccount, setHasExistingAccount] = useState(false);
@@ -38,6 +40,8 @@ export function AcceptAdminInvitePage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
+    setValidationError(null);
+    setInvite(null);
     if (!inviteToken) {
       setValidationError(t('acceptInvite.missingToken'));
       setLoading(false);
@@ -88,6 +92,14 @@ export function AcceptAdminInvitePage() {
         setSubmitError(data.error || t('acceptInvite.acceptFailed'));
         return;
       }
+      if (supabaseClient && data.token && data.refreshToken) {
+        await supabaseClient.auth
+          .setSession({
+            access_token: data.token,
+            refresh_token: data.refreshToken,
+          })
+          .catch(() => {});
+      }
       if (data.token && data.user) {
         setSessionDirect(data.token, data.user);
       }
@@ -118,7 +130,10 @@ export function AcceptAdminInvitePage() {
             <p className="text-sm text-[#526058]">Loading...</p>
           ) : validationError || !invite ? (
             <div className="space-y-4">
-              <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-[#991B1B] dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+              <p
+                dir="auto"
+                className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-[#991B1B] dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+              >
                 {validationError || t('acceptInvite.invalidToken')}
               </p>
               <Button asChild variant="outline">
@@ -211,7 +226,9 @@ export function AcceptAdminInvitePage() {
               )}
 
               {submitError && (
-                <p className="text-xs font-medium text-[#991B1B] dark:text-red-400">{submitError}</p>
+                <p dir="auto" className="text-xs font-medium text-[#991B1B] dark:text-red-400">
+                  {submitError}
+                </p>
               )}
 
               <Button

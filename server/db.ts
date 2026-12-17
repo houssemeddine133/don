@@ -1061,6 +1061,70 @@ export function createUser(input: {
   return findUserById(input.id)!;
 }
 
+export function upsertMirroredUser(input: {
+  id: string;
+  email: string;
+  role: UserRole;
+  fullName: string;
+  wilaya?: string | null;
+  country?: string;
+  preferredLocale?: Locale;
+  organizerApproved?: boolean;
+  accountStatus?: AccountStatus;
+}): UserProfile {
+  const db = getDb();
+  const cleanEmail = normalizeEmail(input.email);
+  const existingById = db.prepare('SELECT id FROM users WHERE id = ?').get(input.id) as
+    | { id: string }
+    | undefined;
+  const existingByEmail = db
+    .prepare('SELECT id FROM users WHERE lower(email) = ?')
+    .get(cleanEmail) as { id: string } | undefined;
+
+  const organizerApproved = (input.organizerApproved ?? input.role !== 'organizer') ? 1 : 0;
+  const accountStatus: AccountStatus = input.accountStatus || 'active';
+
+  if (existingById) {
+    db.prepare(`
+      UPDATE users
+      SET role = ?, full_name = COALESCE(NULLIF(?, ''), full_name),
+          organizer_approved = ?, account_status = ?
+      WHERE id = ?
+    `).run(input.role, input.fullName.trim(), organizerApproved, accountStatus, existingById.id);
+    return findUserById(existingById.id)!;
+  }
+
+  if (existingByEmail) {
+    db.prepare(`
+      UPDATE users
+      SET role = ?, full_name = COALESCE(NULLIF(?, ''), full_name),
+          organizer_approved = ?, account_status = ?
+      WHERE id = ?
+    `).run(input.role, input.fullName.trim(), organizerApproved, accountStatus, existingByEmail.id);
+    return findUserById(existingByEmail.id)!;
+  }
+
+  db.prepare(`
+    INSERT INTO users (
+      id, email, password_hash, role, full_name, wilaya, country,
+      preferred_locale, organizer_approved, account_status, created_at
+    ) VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    input.id,
+    cleanEmail,
+    input.role,
+    input.fullName.trim() || cleanEmail.split('@')[0] || 'Member',
+    input.wilaya ?? null,
+    input.country || 'Algeria',
+    input.preferredLocale || 'ar',
+    organizerApproved,
+    accountStatus,
+    new Date().toISOString()
+  );
+
+  return findUserById(input.id)!;
+}
+
 export function updateUserProfile(
   userId: string,
   updates: {
@@ -2369,6 +2433,157 @@ export function findAdminInvitationByTokenHash(tokenHash: string): AdminInvitati
   return row ? mapAdminInvitationRow(row) : null;
 }
 
+export function upsertMirroredAdminInvitation(
+  row: Record<string, unknown>,
+  tokenHashOverride?: string
+): AdminInvitationRecord | null {
+  const id = String(row.id || '').trim();
+  const tokenHash = String(tokenHashOverride || row.token_hash || '').trim();
+  if (!id || !tokenHash) return null;
+
+  const db = getDb();
+  const assignedRole = row.assigned_role === 'moderator' ? 'moderator' : 'admin';
+  const rawPerms = row.permissions ?? row.permissions_json;
+  const parsedPerms = Array.isArray(rawPerms)
+    ? sanitizePermissionsForRole(assignedRole, rawPerms)
+    : parsePermissionsJson(rawPerms, assignedRole);
+  const permsJson = JSON.stringify(parsedPerms);
+  const email = normalizeEmail(String(row.email || ''));
+  const fullName = String(row.full_name || 'Invited Administrator').trim();
+  const status = String(row.status || 'pending');
+  const invitedByUserId = row.invited_by_user_id ? String(row.invited_by_user_id) : null;
+  const invitedByEmail = normalizeEmail(String(row.invited_by_email || ''));
+  const expiresAt = String(row.expires_at || new Date().toISOString());
+  const acceptedAt = row.accepted_at ? String(row.accepted_at) : null;
+  const createdAt = String(row.created_at || new Date().toISOString());
+
+  const existing = db
+    .prepare('SELECT id FROM admin_invitations WHERE id = ? OR token_hash = ? LIMIT 1')
+    .get(id, tokenHash) as { id: string } | undefined;
+
+  if (existing) {
+    db.prepare(`
+      UPDATE admin_invitations
+      SET email = ?, full_name = ?, assigned_role = ?, permissions_json = ?,
+          status = ?, expires_at = ?, accepted_at = COALESCE(?, accepted_at)
+      WHERE id = ?
+    `).run(email, fullName, assignedRole, permsJson, status, expiresAt, acceptedAt, existing.id);
+    const updated = db
+      .prepare('SELECT * FROM admin_invitations WHERE id = ?')
+      .get(existing.id) as Record<string, unknown>;
+    return mapAdminInvitationRow(updated);
+  }
+
+  db.prepare(`
+    INSERT INTO admin_invitations (
+      id, email, full_name, assigned_role, permissions_json, token_hash,
+      status, invited_by_user_id, invited_by_email, expires_at, accepted_at, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    email,
+    fullName,
+    assignedRole,
+    permsJson,
+    tokenHash,
+    status,
+    invitedByUserId,
+    invitedByEmail,
+    expiresAt,
+    acceptedAt,
+    createdAt
+  );
+
+  const inserted = db
+    .prepare('SELECT * FROM admin_invitations WHERE id = ?')
+    .get(id) as Record<string, unknown> | undefined;
+  return inserted ? mapAdminInvitationRow(inserted) : null;
+}
+
+export function upsertMirroredAdminRole(row: Record<string, unknown>): AdminRoleRecord | null {
+  const email = normalizeEmail(String(row.email || ''));
+  if (!email) return null;
+
+  const db = getDb();
+  const id = String(row.id || crypto.randomUUID());
+  const userId = row.user_id ? String(row.user_id) : null;
+  const ownerEmail = getPlatformOwnerEmail();
+  const isOwner = email === ownerEmail && Boolean(row.is_platform_owner);
+  const adminRole: AdminStaffRole = isOwner
+    ? 'super_admin'
+    : row.admin_role === 'moderator'
+      ? 'moderator'
+      : 'admin';
+  const rawPerms = row.permissions ?? row.permissions_json;
+  const parsedPerms =
+    adminRole === 'super_admin'
+      ? [...ALL_ADMIN_PERMISSIONS]
+      : Array.isArray(rawPerms)
+        ? sanitizePermissionsForRole(adminRole, rawPerms)
+        : parsePermissionsJson(rawPerms, adminRole);
+  const permsJson = JSON.stringify(parsedPerms);
+  const fullName = String(row.full_name || 'Administrator').trim();
+  const isActive = row.is_active !== undefined ? (row.is_active ? 1 : 0) : 1;
+  const invitedBy = row.invited_by ? String(row.invited_by) : null;
+  const addedAt = String(row.added_at || new Date().toISOString());
+  const lastActivityAt = row.last_activity_at ? String(row.last_activity_at) : null;
+
+  const existing = userId
+    ? (db
+        .prepare('SELECT id FROM admin_roles WHERE lower(email) = ? OR user_id = ? OR id = ? LIMIT 1')
+        .get(email, userId, id) as { id: string } | undefined)
+    : (db
+        .prepare('SELECT id FROM admin_roles WHERE lower(email) = ? OR id = ? LIMIT 1')
+        .get(email, id) as { id: string } | undefined);
+
+  if (existing) {
+    db.prepare(`
+      UPDATE admin_roles
+      SET user_id = COALESCE(?, user_id),
+          full_name = ?,
+          admin_role = ?,
+          permissions_json = ?,
+          is_active = ?,
+          is_platform_owner = ?,
+          invited_by = COALESCE(?, invited_by),
+          last_activity_at = COALESCE(?, last_activity_at)
+      WHERE id = ?
+    `).run(
+      userId,
+      fullName,
+      adminRole,
+      permsJson,
+      isActive,
+      isOwner ? 1 : 0,
+      invitedBy,
+      lastActivityAt,
+      existing.id
+    );
+    return findAdminRoleById(existing.id);
+  }
+
+  db.prepare(`
+    INSERT INTO admin_roles (
+      id, user_id, email, full_name, admin_role, permissions_json,
+      is_active, is_platform_owner, invited_by, added_at, last_activity_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    userId,
+    email,
+    fullName,
+    adminRole,
+    permsJson,
+    isActive,
+    isOwner ? 1 : 0,
+    invitedBy,
+    addedAt,
+    lastActivityAt
+  );
+
+  return findAdminRoleById(id);
+}
+
 export function acceptAdminInvitationForUser(input: {
   invitationId: string;
   userId: string;
@@ -2380,6 +2595,14 @@ export function acceptAdminInvitationForUser(input: {
     .prepare('SELECT * FROM admin_invitations WHERE id = ?')
     .get(input.invitationId) as Record<string, unknown> | undefined;
   if (!invRow || invRow.status !== 'pending') return null;
+
+  const expiresMs = new Date(String(invRow.expires_at)).getTime();
+  if (Number.isFinite(expiresMs) && expiresMs < Date.now()) {
+    db.prepare("UPDATE admin_invitations SET status = 'expired' WHERE id = ?").run(
+      input.invitationId
+    );
+    return null;
+  }
 
   const assignedRole = invRow.assigned_role === 'moderator' ? 'moderator' : 'admin';
   const permissions = parsePermissionsJson(invRow.permissions_json, assignedRole);

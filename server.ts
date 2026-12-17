@@ -71,8 +71,11 @@ import {
   updateFraudReportStatus,
   updateUserPasswordHash,
   updateUserProfile,
+  upsertMirroredAdminInvitation,
+  upsertMirroredAdminRole,
   upsertMirroredAssistanceRequest,
   upsertMirroredCampaign,
+  upsertMirroredUser,
   verifyAssistanceRequestAndPublish,
 } from './server/db.ts';
 import {
@@ -81,6 +84,15 @@ import {
   generateUniqueAssistanceTicket,
   resolveValidSupabaseUserUuid,
 } from './server/assistance.ts';
+import {
+  hashInviteToken,
+  isSupabaseDuplicateUserError,
+  mapSupabaseAdminInvitationRow,
+  mapSupabaseAdminRoleRow,
+  mergeAdminInvitations,
+  mergeAdminRoles,
+  normalizeInviteToken,
+} from './server/admin-invites.ts';
 import { getPaymentGatewayStatuses, prepareDonationPayment } from './server/payments.ts';
 import {
   createServerSupabaseAdmin,
@@ -219,6 +231,125 @@ async function findSupabaseAdminRoleRow(
   return null;
 }
 
+async function findSupabaseAuthUserByEmail(
+  supabaseAdmin: ReturnType<typeof createServerSupabaseAdmin>,
+  email: string
+): Promise<{ id: string; email?: string; user_metadata?: Record<string, unknown>; created_at?: string } | null> {
+  if (!supabaseAdmin) return null;
+  const cleanEmail = normalizeEmail(email);
+  if (!cleanEmail) return null;
+
+  try {
+    const { data, error } = await supabaseAdmin.auth.admin.listUsers({
+      page: 1,
+      perPage: 200,
+    });
+    if (error || !data?.users) return null;
+    const match = data.users.find((u) => normalizeEmail(u.email || '') === cleanEmail);
+    return match ? (match as { id: string; email?: string; user_metadata?: Record<string, unknown>; created_at?: string }) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveAdminInvitationEverywhere(rawToken: string) {
+  const cleanToken = normalizeInviteToken(rawToken);
+  if (!cleanToken) return null;
+
+  const tokenHash = hashInviteToken(cleanToken);
+  const supabaseAdmin = createServerSupabaseAdmin();
+  if (supabaseAdmin) {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('admin_invitations')
+        .select('*')
+        .eq('token_hash', tokenHash)
+        .maybeSingle();
+
+      if (!error && data) {
+        return (
+          upsertMirroredAdminInvitation(data as Record<string, unknown>, tokenHash) ||
+          mapSupabaseAdminInvitationRow(data as Record<string, unknown>)
+        );
+      }
+    } catch (err) {
+      console.error('Supabase admin invitation lookup fallback:', err);
+    }
+  }
+
+  return findAdminInvitationByTokenHash(tokenHash);
+}
+
+async function loadMergedAdminManagementData() {
+  let admins = listAdminRoles();
+  let invitations = listAdminInvitations();
+
+  const supabaseAdmin = createServerSupabaseAdmin();
+  if (supabaseAdmin) {
+    try {
+      const [rolesRes, invitesRes] = await Promise.all([
+        supabaseAdmin
+          .from('admin_roles')
+          .select('*')
+          .order('is_platform_owner', { ascending: false })
+          .order('added_at', { ascending: false })
+          .limit(200),
+        supabaseAdmin
+          .from('admin_invitations')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(200),
+      ]);
+
+      if (!rolesRes.error && Array.isArray(rolesRes.data)) {
+        const remoteRoles = rolesRes.data.map((row) => {
+          const rec = row as Record<string, unknown>;
+          return upsertMirroredAdminRole(rec) || mapSupabaseAdminRoleRow(rec);
+        });
+        admins = mergeAdminRoles(remoteRoles, admins);
+      }
+
+      if (!invitesRes.error && Array.isArray(invitesRes.data)) {
+        const remoteInvites = invitesRes.data.map((row) => {
+          const rec = row as Record<string, unknown>;
+          return upsertMirroredAdminInvitation(rec) || mapSupabaseAdminInvitationRow(rec);
+        });
+        invitations = mergeAdminInvitations(remoteInvites, invitations);
+      }
+    } catch (err) {
+      console.error('Supabase admin management overview sync fallback:', err);
+    }
+  }
+
+  return { admins, invitations };
+}
+
+async function resolveAdminRoleEverywhere(id: string) {
+  const local = findAdminRoleById(id);
+  if (local) return local;
+
+  const supabaseAdmin = createServerSupabaseAdmin();
+  if (supabaseAdmin && isUuidString(id)) {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('admin_roles')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+      if (!error && data) {
+        return (
+          upsertMirroredAdminRole(data as Record<string, unknown>) ||
+          mapSupabaseAdminRoleRow(data as Record<string, unknown>)
+        );
+      }
+    } catch {
+      // Fallback to null
+    }
+  }
+
+  return null;
+}
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -298,10 +429,6 @@ function verifyPassword(password: string, stored: string): boolean {
   const keyBuf = Buffer.from(keyHex, 'hex');
   if (derived.length !== keyBuf.length) return false;
   return crypto.timingSafeEqual(derived, keyBuf);
-}
-
-function hashInviteToken(rawToken: string): string {
-  return crypto.createHash('sha256').update(rawToken.trim()).digest('hex');
 }
 
 interface SessionPayload {
@@ -2104,18 +2231,30 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
   });
 
   // 7b. Administrator Invitation Validation & Authenticated Acceptance
-  app.get('/api/auth/admin-invite/validate', (req, res) => {
-    const rawToken = String(req.query.token || '').trim();
+  app.get('/api/auth/admin-invite/validate', async (req, res) => {
+    const rawToken = normalizeInviteToken(req.query.token);
     if (!rawToken) {
       res.status(400).json({ error: 'Invitation token is required.' });
       return;
     }
-    const invite = findAdminInvitationByTokenHash(hashInviteToken(rawToken));
+
+    const invite = await resolveAdminInvitationEverywhere(rawToken);
     if (!invite) {
       res.status(404).json({ error: 'Invitation not found or invalid.' });
       return;
     }
-    const existing = findUserByEmail(invite.email);
+
+    let hasExistingAccount = Boolean(findUserByEmail(invite.email));
+    if (!hasExistingAccount) {
+      const supabaseAdmin = createServerSupabaseAdmin();
+      if (supabaseAdmin) {
+        const existingSupaUser = await findSupabaseAuthUserByEmail(supabaseAdmin, invite.email);
+        if (existingSupaUser) {
+          hasExistingAccount = true;
+        }
+      }
+    }
+
     res.json({
       invitation: {
         id: invite.id,
@@ -2127,102 +2266,277 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
         invitedByEmail: invite.invitedByEmail,
         expiresAt: invite.expiresAt,
       },
-      hasExistingAccount: Boolean(existing),
+      hasExistingAccount,
     });
   });
 
   app.post('/api/auth/admin-invite/accept', async (req: AuthenticatedRequest, res) => {
-    const rawToken = String(req.body?.token || '').trim();
-    const password = String(req.body?.password || '');
-    const fullName = String(req.body?.fullName || '').trim();
+    try {
+      const rawToken = normalizeInviteToken(req.body?.token);
+      const password = String(req.body?.password || '');
+      const fullName = String(req.body?.fullName || '').trim();
 
-    if (!rawToken) {
-      res.status(400).json({ error: 'Invitation token is required.' });
-      return;
-    }
-
-    const invite = findAdminInvitationByTokenHash(hashInviteToken(rawToken));
-    if (!invite) {
-      res.status(404).json({ error: 'Invitation not found or invalid.' });
-      return;
-    }
-    if (invite.status !== 'pending') {
-      res.status(409).json({ error: `This invitation is ${invite.status} and cannot be used.` });
-      return;
-    }
-
-    const activeSession = await resolveSession(req);
-    let targetUser: UserProfile | null = null;
-
-    if (activeSession) {
-      if (normalizeEmail(activeSession.email) !== normalizeEmail(invite.email)) {
-        res.status(403).json({
-          error: 'You are signed in with a different email address than the invitation.',
-        });
+      if (!rawToken) {
+        res.status(400).json({ error: 'Invitation token is required.' });
         return;
       }
-      targetUser = findUserById(activeSession.userId);
-    } else {
-      const existing = findUserByEmail(invite.email);
-      if (existing) {
-        if (!password || !verifyPassword(password, existing.passwordHash)) {
-          res.status(401).json({
-            error: 'Please enter your valid account password to authenticate and accept this invitation.',
+
+      const invite = await resolveAdminInvitationEverywhere(rawToken);
+      if (!invite) {
+        res.status(404).json({ error: 'Invitation not found or invalid.' });
+        return;
+      }
+      if (invite.status !== 'pending') {
+        res.status(409).json({ error: `This invitation is ${invite.status} and cannot be used.` });
+        return;
+      }
+
+      const safeName = fullName.length >= 2 ? fullName : invite.fullName;
+      const activeSession = await resolveSession(req);
+      const supabaseAdmin = createServerSupabaseAdmin();
+      const supabaseAuthClient = createServerSupabaseAnon() || supabaseAdmin;
+      let targetUser: UserProfile | null = null;
+      let supabaseAccessToken: string | null = null;
+      let supabaseRefreshToken: string | null = null;
+
+      if (activeSession) {
+        if (normalizeEmail(activeSession.email) !== normalizeEmail(invite.email)) {
+          res.status(403).json({
+            error: 'You are signed in with a different email address than the invitation.',
           });
           return;
         }
-        targetUser = existing.profile;
-      } else {
-        if (password.length < 8) {
-          res.status(400).json({ error: 'Choose a password of at least 8 characters to activate your account.' });
+
+        targetUser =
+          findUserById(activeSession.userId) ||
+          upsertMirroredUser({
+            id: activeSession.userId,
+            email: invite.email,
+            role: invite.assignedRole,
+            fullName: safeName || activeSession.fullName,
+            wilaya: activeSession.wilaya,
+            country: activeSession.country,
+            preferredLocale: activeSession.preferredLocale,
+            organizerApproved: true,
+            accountStatus: 'active',
+          });
+      } else if (supabaseAdmin && supabaseAuthClient) {
+        if (!password) {
+          res.status(400).json({ error: 'Password is required to accept this invitation.' });
           return;
         }
-        const safeName = fullName.length >= 2 ? fullName : invite.fullName;
-        targetUser = createUser({
-          id: crypto.randomUUID(),
+
+        let supaUserId: string | null = null;
+
+        // First attempt sign-in in case the invited email already has a Supabase Auth account
+        const signInAttempt = await supabaseAuthClient.auth.signInWithPassword({
+          email: normalizeEmail(invite.email),
+          password,
+        });
+
+        if (!signInAttempt.error && signInAttempt.data.user && signInAttempt.data.session) {
+          supaUserId = signInAttempt.data.user.id;
+          supabaseAccessToken = signInAttempt.data.session.access_token;
+          supabaseRefreshToken = signInAttempt.data.session.refresh_token;
+        } else {
+          const existingAuthUser = await findSupabaseAuthUserByEmail(supabaseAdmin, invite.email);
+          if (existingAuthUser) {
+            res.status(401).json({
+              error: 'Please enter your valid account password to authenticate and accept this invitation.',
+            });
+            return;
+          }
+
+          if (password.length < 8) {
+            res.status(400).json({
+              error: 'Choose a password of at least 8 characters to activate your account.',
+            });
+            return;
+          }
+
+          const { data: createdData, error: createErr } = await supabaseAdmin.auth.admin.createUser({
+            email: normalizeEmail(invite.email),
+            password,
+            email_confirm: true,
+            user_metadata: {
+              full_name: safeName,
+              role: invite.assignedRole,
+              wilaya: 'Algiers',
+              country: 'Algeria',
+              preferred_locale: 'ar',
+            },
+          });
+
+          if (createErr || !createdData.user) {
+            if (isSupabaseDuplicateUserError(createErr)) {
+              res.status(401).json({
+                error: 'Please enter your valid account password to authenticate and accept this invitation.',
+              });
+              return;
+            }
+            res.status(500).json({
+              error: createErr?.message || 'Unable to activate invited administrator account.',
+            });
+            return;
+          }
+
+          supaUserId = createdData.user.id;
+
+          const postCreateSignIn = await supabaseAuthClient.auth.signInWithPassword({
+            email: normalizeEmail(invite.email),
+            password,
+          });
+          if (!postCreateSignIn.error && postCreateSignIn.data.session) {
+            supabaseAccessToken = postCreateSignIn.data.session.access_token;
+            supabaseRefreshToken = postCreateSignIn.data.session.refresh_token;
+          }
+        }
+
+        targetUser = upsertMirroredUser({
+          id: supaUserId,
           email: invite.email,
-          passwordHash: hashPassword(password),
           role: invite.assignedRole,
           fullName: safeName,
           wilaya: 'Algiers',
           country: 'Algeria',
           preferredLocale: 'ar',
+          organizerApproved: true,
+          accountStatus: 'active',
         });
+      } else {
+        const existing = findUserByEmail(invite.email);
+        if (existing) {
+          if (!password || !verifyPassword(password, existing.passwordHash)) {
+            res.status(401).json({
+              error: 'Please enter your valid account password to authenticate and accept this invitation.',
+            });
+            return;
+          }
+          targetUser = existing.profile;
+        } else {
+          if (password.length < 8) {
+            res.status(400).json({
+              error: 'Choose a password of at least 8 characters to activate your account.',
+            });
+            return;
+          }
+          targetUser = createUser({
+            id: crypto.randomUUID(),
+            email: invite.email,
+            passwordHash: hashPassword(password),
+            role: invite.assignedRole,
+            fullName: safeName,
+            wilaya: 'Algiers',
+            country: 'Algeria',
+            preferredLocale: 'ar',
+          });
+        }
       }
+
+      if (!targetUser) {
+        res.status(500).json({ error: 'Unable to authenticate invited administrator account.' });
+        return;
+      }
+
+      const finalFullName = fullName.length >= 2 ? fullName : targetUser.fullName || invite.fullName;
+      const nowIso = new Date().toISOString();
+
+      // Persist administrator activation to Supabase when configured so serverless instances agree
+      if (supabaseAdmin && isUuidString(targetUser.id)) {
+        try {
+          await supabaseAdmin.from('profiles').upsert(
+            {
+              id: targetUser.id,
+              role: invite.assignedRole,
+              full_name: finalFullName,
+              wilaya: targetUser.wilaya || 'Algiers',
+              country: targetUser.country || 'Algeria',
+              preferred_locale: targetUser.preferredLocale || 'ar',
+              organizer_approved: true,
+              account_status: 'active',
+            },
+            { onConflict: 'id' }
+          );
+
+          const existingSupabaseRole = await findSupabaseAdminRoleRow(
+            supabaseAdmin,
+            targetUser.id,
+            invite.email
+          );
+
+          if (existingSupabaseRole?.id) {
+            await supabaseAdmin
+              .from('admin_roles')
+              .update({
+                user_id: targetUser.id,
+                full_name: finalFullName,
+                admin_role: invite.assignedRole,
+                permissions: invite.permissions,
+                is_active: true,
+                invited_by: invite.invitedByEmail,
+                last_activity_at: nowIso,
+              })
+              .eq('id', String(existingSupabaseRole.id));
+          } else {
+            await supabaseAdmin.from('admin_roles').insert({
+              user_id: targetUser.id,
+              email: normalizeEmail(invite.email),
+              full_name: finalFullName,
+              admin_role: invite.assignedRole,
+              permissions: invite.permissions,
+              is_active: true,
+              is_platform_owner: false,
+              invited_by: invite.invitedByEmail,
+              added_at: nowIso,
+              last_activity_at: nowIso,
+            });
+          }
+
+          await supabaseAdmin
+            .from('admin_invitations')
+            .update({ status: 'accepted', accepted_at: nowIso })
+            .eq('id', invite.id);
+        } catch (err) {
+          console.error('Supabase admin invite acceptance sync error:', err);
+        }
+      }
+
+      const activatedRole = acceptAdminInvitationForUser({
+        invitationId: invite.id,
+        userId: targetUser.id,
+        email: invite.email,
+        fullName: finalFullName,
+      });
+
+      if (!activatedRole) {
+        res.status(409).json({ error: 'Unable to accept administrator invitation.' });
+        return;
+      }
+
+      const updatedUser = findUserById(targetUser.id)!;
+      addAuditLog({
+        actorEmail: updatedUser.email,
+        action: 'ADMIN_INVITE_ACCEPTED',
+        entityType: 'admin_role',
+        summary: `${updatedUser.email} accepted invitation and activated ${activatedRole.adminRole} access.`,
+      });
+
+      const finalToken =
+        supabaseAccessToken ||
+        (activeSession && extractRequestToken(req)?.token) ||
+        signSessionToken(updatedUser);
+
+      setSessionCookie(req, res, finalToken);
+      res.json({
+        token: finalToken,
+        refreshToken: supabaseRefreshToken || undefined,
+        user: updatedUser,
+        adminRole: activatedRole,
+      });
+    } catch (err) {
+      console.error('Unexpected admin invitation acceptance error:', err);
+      res.status(500).json({ error: 'Unable to accept administrator invitation right now.' });
     }
-
-    if (!targetUser) {
-      res.status(500).json({ error: 'Unable to authenticate invited administrator account.' });
-      return;
-    }
-
-    const activatedRole = acceptAdminInvitationForUser({
-      invitationId: invite.id,
-      userId: targetUser.id,
-      email: invite.email,
-      fullName: fullName.length >= 2 ? fullName : targetUser.fullName || invite.fullName,
-    });
-
-    if (!activatedRole) {
-      res.status(409).json({ error: 'Unable to accept administrator invitation.' });
-      return;
-    }
-
-    const updatedUser = findUserById(targetUser.id)!;
-    addAuditLog({
-      actorEmail: updatedUser.email,
-      action: 'ADMIN_INVITE_ACCEPTED',
-      entityType: 'admin_role',
-      summary: `${updatedUser.email} accepted invitation and activated ${activatedRole.adminRole} access.`,
-    });
-
-    const token = signSessionToken(updatedUser);
-    setSessionCookie(req, res, token);
-    res.json({
-      token,
-      user: updatedUser,
-      adminRole: activatedRole,
-    });
   });
 
   // 8. Current session check, logout, & profile update
@@ -3276,8 +3590,13 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
       documents: hasAdminPermission(user, 'verify_documents') ? listCampaignDocuments(c.id) : [],
     }));
 
-    const adminRoles = canManageAdmins ? listAdminRoles() : undefined;
-    const adminInvitations = canManageAdmins ? listAdminInvitations() : undefined;
+    let adminRoles = canManageAdmins ? listAdminRoles() : undefined;
+    let adminInvitations = canManageAdmins ? listAdminInvitations() : undefined;
+    if (canManageAdmins) {
+      const mergedAdminData = await loadMergedAdminManagementData();
+      adminRoles = mergedAdminData.admins;
+      adminInvitations = mergedAdminData.invitations;
+    }
 
     res.json({
       role: user.role,
@@ -3566,9 +3885,8 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
   });
 
   // 15b. Super Administrator Exclusive Management Routes (Platform Owner ONLY)
-  app.get('/api/admin/manage/overview', requireSuperAdmin(), (_req: AuthenticatedRequest, res) => {
-    const admins = listAdminRoles();
-    const invitations = listAdminInvitations();
+  app.get('/api/admin/manage/overview', requireSuperAdmin(), async (_req: AuthenticatedRequest, res) => {
+    const { admins, invitations } = await loadMergedAdminManagementData();
     const activityHistory = listAuditLogs(60);
 
     res.json({
@@ -3608,8 +3926,13 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
       return;
     }
 
-    const existingAdmin = findAdminRoleByEmailOrUserId(email);
-    if (existingAdmin) {
+    const supabaseAdmin = createServerSupabaseAdmin();
+    const existingLocalAdmin = findAdminRoleByEmailOrUserId(email);
+    const existingSupabaseAdmin = supabaseAdmin
+      ? await findSupabaseAdminRoleRow(supabaseAdmin, '', email)
+      : null;
+
+    if (existingLocalAdmin || existingSupabaseAdmin) {
       res.status(409).json({ error: 'An administrator entry for this email already exists.' });
       return;
     }
@@ -3631,10 +3954,16 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
       expiresAt,
     });
 
-    const supabaseAdmin = createServerSupabaseAdmin();
     if (supabaseAdmin) {
       try {
-        await supabaseAdmin.from('admin_invitations').insert({
+        // Revoke any earlier pending invitation for this email in Supabase
+        await supabaseAdmin
+          .from('admin_invitations')
+          .update({ status: 'revoked' })
+          .ilike('email', invitation.email)
+          .eq('status', 'pending');
+
+        const basePayload = {
           id: invitation.id,
           email: invitation.email,
           full_name: invitation.fullName,
@@ -3642,11 +3971,36 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
           permissions: invitation.permissions,
           token_hash: tokenHash,
           status: 'pending',
+          invited_by_user_id: resolveValidSupabaseUserUuid(superAdmin.userId),
           invited_by_email: superAdmin.email,
           expires_at: invitation.expiresAt,
-        });
+          created_at: invitation.createdAt,
+        };
+
+        let { error: supaErr } = await supabaseAdmin.from('admin_invitations').insert(basePayload);
+        if (supaErr && supaErr.code === '23503') {
+          const retry = await supabaseAdmin.from('admin_invitations').insert({
+            ...basePayload,
+            invited_by_user_id: null,
+          });
+          supaErr = retry.error;
+        }
+
+        if (supaErr) {
+          console.error('Supabase admin invitation insert error:', supaErr);
+          revokeAdminInvitation(invitation.id);
+          res.status(500).json({
+            error: 'Unable to store administrator invitation in Supabase. Please ensure RBAC migrations (006 & 009) are applied.',
+          });
+          return;
+        }
       } catch (err) {
-        console.error('Supabase admin invitation sync fallback:', err);
+        console.error('Supabase admin invitation sync error:', err);
+        revokeAdminInvitation(invitation.id);
+        res.status(500).json({
+          error: 'Unable to reach Supabase while creating administrator invitation.',
+        });
+        return;
       }
     }
 
@@ -3663,10 +4017,25 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
     });
   });
 
-  app.delete('/api/admin/manage/invitations/:id', requireSuperAdmin(), (req: AuthenticatedRequest, res) => {
+  app.delete('/api/admin/manage/invitations/:id', requireSuperAdmin(), async (req: AuthenticatedRequest, res) => {
     const superAdmin = req.sessionUser!;
-    const ok = revokeAdminInvitation(req.params.id);
-    if (!ok) {
+    const okLocal = revokeAdminInvitation(req.params.id);
+    let okSupabase = false;
+
+    const supabaseAdmin = createServerSupabaseAdmin();
+    if (supabaseAdmin && isUuidString(req.params.id)) {
+      const { data: updatedRows, error } = await supabaseAdmin
+        .from('admin_invitations')
+        .update({ status: 'revoked' })
+        .eq('id', req.params.id)
+        .eq('status', 'pending')
+        .select('id');
+      if (!error && Array.isArray(updatedRows) && updatedRows.length > 0) {
+        okSupabase = true;
+      }
+    }
+
+    if (!okLocal && !okSupabase) {
       res.status(404).json({ error: 'Pending invitation not found.' });
       return;
     }
@@ -3679,9 +4048,9 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
     res.json({ ok: true });
   });
 
-  app.patch('/api/admin/manage/admins/:id', requireSuperAdmin(), (req: AuthenticatedRequest, res) => {
+  app.patch('/api/admin/manage/admins/:id', requireSuperAdmin(), async (req: AuthenticatedRequest, res) => {
     const superAdmin = req.sessionUser!;
-    const target = findAdminRoleById(req.params.id);
+    const target = await resolveAdminRoleEverywhere(req.params.id);
     if (!target) {
       res.status(404).json({ error: 'Administrator account not found.' });
       return;
@@ -3721,6 +4090,28 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
       return;
     }
 
+    const supabaseAdmin = createServerSupabaseAdmin();
+    if (supabaseAdmin && isUuidString(target.id)) {
+      await supabaseAdmin
+        .from('admin_roles')
+        .update({
+          admin_role: nextRole,
+          permissions: nextPermissions,
+          is_active: nextActive,
+        })
+        .eq('id', target.id);
+
+      if (target.userId && isUuidString(target.userId)) {
+        await supabaseAdmin
+          .from('profiles')
+          .update({
+            role: nextActive ? nextRole : 'donor',
+            account_status: nextActive ? 'active' : 'suspended',
+          })
+          .eq('id', target.userId);
+      }
+    }
+
     addAuditLog({
       actorEmail: superAdmin.email,
       action: 'ADMIN_ROLE_UPDATED',
@@ -3731,9 +4122,9 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
     res.json({ admin: updated });
   });
 
-  app.delete('/api/admin/manage/admins/:id', requireSuperAdmin(), (req: AuthenticatedRequest, res) => {
+  app.delete('/api/admin/manage/admins/:id', requireSuperAdmin(), async (req: AuthenticatedRequest, res) => {
     const superAdmin = req.sessionUser!;
-    const target = findAdminRoleById(req.params.id);
+    const target = await resolveAdminRoleEverywhere(req.params.id);
     if (!target) {
       res.status(404).json({ error: 'Administrator account not found.' });
       return;
@@ -3756,6 +4147,17 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
     if (!removed) {
       res.status(403).json({ error: 'Protected Super Administrator account cannot be removed.' });
       return;
+    }
+
+    const supabaseAdmin = createServerSupabaseAdmin();
+    if (supabaseAdmin && isUuidString(target.id)) {
+      await supabaseAdmin.from('admin_roles').delete().eq('id', target.id);
+      if (target.userId && isUuidString(target.userId)) {
+        await supabaseAdmin
+          .from('profiles')
+          .update({ role: 'donor', account_status: 'active' })
+          .eq('id', target.userId);
+      }
     }
 
     addAuditLog({

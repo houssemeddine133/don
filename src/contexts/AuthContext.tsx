@@ -213,6 +213,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setSessionDirect = useCallback((nextToken: string, nextUser: UserProfile) => {
+    lastRestoredKeyRef.current = `sb:${nextToken}`;
     setToken(nextToken);
     setUser(nextUser);
   }, []);

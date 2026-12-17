@@ -1,0 +1,165 @@
+import crypto from 'node:crypto';
+import { resolveEffectivePermissions, sanitizePermissionsForRole } from '../src/lib/admin-rbac.ts';
+import type {
+  AdminInvitationRecord,
+  AdminInvitationStatus,
+  AdminPermission,
+  AdminRoleRecord,
+  AdminStaffRole,
+} from '../src/types/database.ts';
+
+// Extract and trim an invitation token, even if a user accidentally pasted a full invite URL
+export function normalizeInviteToken(rawInput: unknown): string {
+  const trimmed = String(rawInput ?? '').trim();
+  if (!trimmed) return '';
+
+  if (/^https?:\/\//i.test(trimmed) || trimmed.includes('?token=')) {
+    try {
+      const parsed = trimmed.startsWith('http')
+        ? new URL(trimmed)
+        : new URL(trimmed, 'https://sadaqati.local');
+      const queryToken = parsed.searchParams.get('token');
+      if (queryToken && queryToken.trim()) {
+        return queryToken.trim();
+      }
+    } catch {
+      // Fall back to trimmed raw value
+    }
+  }
+
+  return trimmed;
+}
+
+export function hashInviteToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(normalizeInviteToken(rawToken)).digest('hex');
+}
+
+export function parseAdminPermissionsField(
+  raw: unknown,
+  role: AdminStaffRole
+): AdminPermission[] {
+  if (role === 'super_admin') {
+    return resolveEffectivePermissions('super_admin');
+  }
+
+  if (Array.isArray(raw)) {
+    return sanitizePermissionsForRole(role, raw);
+  }
+
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return sanitizePermissionsForRole(role, parsed);
+      }
+    } catch {
+      // Ignore malformed JSON and fall back to defaults
+    }
+  }
+
+  return resolveEffectivePermissions(role);
+}
+
+export function mapSupabaseAdminInvitationRow(
+  row: Record<string, unknown>
+): AdminInvitationRecord {
+  const assignedRole: 'admin' | 'moderator' =
+    row.assigned_role === 'moderator' ? 'moderator' : 'admin';
+  const rawStatus = (row.status as AdminInvitationStatus) || 'pending';
+  const expiresAt = String(row.expires_at || new Date().toISOString());
+  const expiresMs = new Date(expiresAt).getTime();
+  const isExpired =
+    rawStatus === 'pending' && Number.isFinite(expiresMs) && expiresMs < Date.now();
+
+  return {
+    id: String(row.id),
+    email: String(row.email || '').trim().toLowerCase(),
+    fullName: String(row.full_name || 'Invited Administrator'),
+    assignedRole,
+    permissions: parseAdminPermissionsField(
+      row.permissions ?? row.permissions_json,
+      assignedRole
+    ),
+    status: isExpired ? 'expired' : rawStatus,
+    invitedByEmail: String(row.invited_by_email || ''),
+    expiresAt,
+    acceptedAt: row.accepted_at ? String(row.accepted_at) : null,
+    createdAt: String(row.created_at || new Date().toISOString()),
+  };
+}
+
+export function mapSupabaseAdminRoleRow(row: Record<string, unknown>): AdminRoleRecord {
+  const adminRole: AdminStaffRole =
+    row.admin_role === 'super_admin' ||
+    row.admin_role === 'admin' ||
+    row.admin_role === 'moderator'
+      ? row.admin_role
+      : 'moderator';
+
+  return {
+    id: String(row.id),
+    userId: row.user_id ? String(row.user_id) : null,
+    email: String(row.email || '').trim().toLowerCase(),
+    fullName: String(row.full_name || 'Administrator'),
+    adminRole,
+    permissions: parseAdminPermissionsField(
+      row.permissions ?? row.permissions_json,
+      adminRole
+    ),
+    isActive: row.is_active !== undefined ? Boolean(row.is_active) : true,
+    isPlatformOwner: Boolean(row.is_platform_owner),
+    invitedBy: row.invited_by ? String(row.invited_by) : null,
+    addedAt: String(row.added_at || new Date().toISOString()),
+    lastActivityAt: row.last_activity_at ? String(row.last_activity_at) : null,
+  };
+}
+
+export function mergeAdminInvitations(
+  remote: AdminInvitationRecord[],
+  local: AdminInvitationRecord[]
+): AdminInvitationRecord[] {
+  const byId = new Map<string, AdminInvitationRecord>();
+  for (const item of local) {
+    byId.set(item.id, item);
+  }
+  for (const item of remote) {
+    byId.set(item.id, item);
+  }
+  return Array.from(byId.values()).sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+}
+
+export function mergeAdminRoles(
+  remote: AdminRoleRecord[],
+  local: AdminRoleRecord[]
+): AdminRoleRecord[] {
+  const byEmail = new Map<string, AdminRoleRecord>();
+  for (const item of local) {
+    byEmail.set(item.email.trim().toLowerCase(), item);
+  }
+  for (const item of remote) {
+    byEmail.set(item.email.trim().toLowerCase(), item);
+  }
+  return Array.from(byEmail.values()).sort((a, b) => {
+    if (a.isPlatformOwner !== b.isPlatformOwner) {
+      return a.isPlatformOwner ? -1 : 1;
+    }
+    return new Date(b.addedAt).getTime() - new Date(a.addedAt).getTime();
+  });
+}
+
+export function isSupabaseDuplicateUserError(
+  err: { code?: string | null; message?: string | null } | null | undefined
+): boolean {
+  if (!err) return false;
+  const code = String(err.code || '').toLowerCase();
+  const msg = String(err.message || '').toLowerCase();
+  return (
+    code === 'email_exists' ||
+    code === 'user_already_exists' ||
+    msg.includes('already been registered') ||
+    msg.includes('already registered') ||
+    msg.includes('already exists')
+  );
+}
