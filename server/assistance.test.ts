@@ -81,4 +81,32 @@ test('classifySupabaseAssistanceError detects duplicate tickets, missing columns
     }),
     'invalid_category_enum'
   );
+  assert.equal(
+    classifySupabaseAssistanceError({
+      code: '22P02',
+      message: 'invalid input syntax for type uuid: "preview-beneficiary-001"',
+    }),
+    'fk_beneficiary'
+  );
+  assert.equal(
+    classifySupabaseAssistanceError({
+      code: '42501',
+      message: 'new row violates row-level security policy for table "assistance_requests"',
+    }),
+    'rls_denied'
+  );
+  assert.equal(
+    classifySupabaseAssistanceError({
+      code: '23514',
+      message: 'new row for relation "assistance_requests" violates check constraint',
+    }),
+    'check_violation'
+  );
+  assert.equal(
+    classifySupabaseAssistanceError({
+      code: 'PGRST205',
+      message: "Could not find the table 'public.assistance_requests' in the schema cache",
+    }),
+    'missing_table'
+  );
 });

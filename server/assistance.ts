@@ -13,6 +13,9 @@ export type AssistanceInsertErrorKind =
   | 'missing_column'
   | 'fk_beneficiary'
   | 'invalid_category_enum'
+  | 'rls_denied'
+  | 'check_violation'
+  | 'missing_table'
   | 'other';
 
 // Generate a collision-free reference ticket safe across stateless serverless restarts
@@ -90,6 +93,14 @@ export function classifySupabaseAssistanceError(
     return 'duplicate_ticket';
   }
   if (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    text.includes('could not find the table') ||
+    (text.includes('relation') && text.includes('does not exist'))
+  ) {
+    return 'missing_table';
+  }
+  if (
     code === '42703' ||
     code === 'PGRST204' ||
     text.includes('schema cache') ||
@@ -98,17 +109,28 @@ export function classifySupabaseAssistanceError(
     return 'missing_column';
   }
   if (
+    code === '42501' ||
+    text.includes('row-level security') ||
+    text.includes('permission denied')
+  ) {
+    return 'rls_denied';
+  }
+  if (
     code === '23503' ||
     text.includes('foreign key') ||
-    text.includes('beneficiary_user_id')
+    text.includes('beneficiary_user_id') ||
+    (code === '22P02' && text.includes('uuid'))
   ) {
     return 'fk_beneficiary';
   }
   if (
-    (code === '22P02' || text.includes('invalid input value for enum')) &&
-    text.includes('case_category')
+    code === '22P02' ||
+    text.includes('invalid input value for enum')
   ) {
     return 'invalid_category_enum';
+  }
+  if (code === '23514' || text.includes('check constraint')) {
+    return 'check_violation';
   }
 
   return 'other';

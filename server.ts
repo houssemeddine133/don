@@ -1294,104 +1294,125 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
     let ticket = generateUniqueAssistanceTicket();
     const recordId = crypto.randomUUID();
     const validBeneficiaryUuid = resolveValidSupabaseUserUuid(session?.userId);
+    let savedToSupabase = false;
 
+    const reqToken = extractRequestToken(req)?.token;
     const supabaseAdmin = createServerSupabaseAdmin();
-    if (supabaseAdmin) {
-      if (validBeneficiaryUuid && session) {
-        try {
-          await supabaseAdmin.from('profiles').upsert(
-            {
-              id: validBeneficiaryUuid,
-              role:
-                session.role === 'donor' ||
-                session.role === 'beneficiary' ||
-                session.role === 'organizer'
-                  ? session.role
-                  : 'beneficiary',
-              full_name: session.fullName || payload.applicantFullName || 'Beneficiary',
-              wilaya: session.wilaya || payload.wilaya,
-              country: session.country || 'Algeria',
-              preferred_locale: session.preferredLocale || 'ar',
-            },
-            { onConflict: 'id', ignoreDuplicates: true }
-          );
-        } catch {
-          // Non-blocking profile ensure; FK retry below handles any remaining edge case
+    let activeWriter =
+      supabaseAdmin ||
+      (reqToken ? createServerSupabaseForToken(reqToken) : null) ||
+      createServerSupabaseAnon();
+
+    if (activeWriter) {
+      try {
+        if (validBeneficiaryUuid && session && supabaseAdmin) {
+          try {
+            await supabaseAdmin.from('profiles').upsert(
+              {
+                id: validBeneficiaryUuid,
+                role:
+                  session.role === 'donor' ||
+                  session.role === 'beneficiary' ||
+                  session.role === 'organizer'
+                    ? session.role
+                    : 'beneficiary',
+                full_name: session.fullName || payload.applicantFullName || 'Beneficiary',
+                wilaya: session.wilaya || payload.wilaya,
+                country: session.country || 'Algeria',
+                preferred_locale: session.preferredLocale || 'ar',
+              },
+              { onConflict: 'id', ignoreDuplicates: true }
+            );
+          } catch {
+            // Non-blocking profile ensure; FK retry below handles any remaining edge case
+          }
         }
-      }
 
-      const { coreRow, fullRow } = buildAssistanceSupabasePayloads({
-        id: recordId,
-        referenceTicket: ticket,
-        beneficiaryUserId: validBeneficiaryUuid,
-        applicantFullName: payload.applicantFullName || null,
-        category: payload.category,
-        wilaya: formattedLocation,
-        requestedAmountDzd: payload.requestedAmountDzd,
-        householdSize: payload.householdSize,
-        situationSummary: payload.situationSummary,
-        privateContactEmail: payload.privateContactEmail,
-        privateContactPhone: payload.privateContactPhone,
-        payoutMethod: payload.payoutMethod || null,
-        payoutAccountHolder: payload.payoutAccountHolder || null,
-        payoutAccountNumber: payload.payoutAccountNumber || null,
-        payoutBankName: payload.payoutBankName || null,
-        documentFilename: payload.documentFilename,
-      });
+        const { coreRow, fullRow } = buildAssistanceSupabasePayloads({
+          id: recordId,
+          referenceTicket: ticket,
+          beneficiaryUserId: validBeneficiaryUuid,
+          applicantFullName: payload.applicantFullName || null,
+          category: payload.category,
+          wilaya: formattedLocation,
+          requestedAmountDzd: payload.requestedAmountDzd,
+          householdSize: payload.householdSize,
+          situationSummary: payload.situationSummary,
+          privateContactEmail: payload.privateContactEmail,
+          privateContactPhone: payload.privateContactPhone,
+          payoutMethod: payload.payoutMethod || null,
+          payoutAccountHolder: payload.payoutAccountHolder || null,
+          payoutAccountNumber: payload.payoutAccountNumber || null,
+          payoutBankName: payload.payoutBankName || null,
+          documentFilename: payload.documentFilename,
+        });
 
-      let candidateRow: Record<string, unknown> = { ...fullRow };
-      let lastInsertError: { code?: string; message?: string; details?: string } | null = null;
+        let candidateRow: Record<string, unknown> = { ...fullRow };
+        let triedTokenWriter = activeWriter !== supabaseAdmin;
 
-      for (let attempt = 0; attempt < 4; attempt += 1) {
-        const { error } = await supabaseAdmin.from('assistance_requests').insert(candidateRow);
-        if (!error) {
-          lastInsertError = null;
+        for (let attempt = 0; attempt < 8; attempt += 1) {
+          const { error } = await activeWriter.from('assistance_requests').insert(candidateRow);
+          if (!error) {
+            savedToSupabase = true;
+            break;
+          }
+
+          const kind = classifySupabaseAssistanceError(error);
+          if (kind === 'duplicate_ticket') {
+            ticket = generateUniqueAssistanceTicket();
+            candidateRow = { ...candidateRow, reference_ticket: ticket };
+            continue;
+          }
+          if (kind === 'missing_column' || kind === 'check_violation') {
+            candidateRow = {
+              ...coreRow,
+              reference_ticket: ticket,
+              beneficiary_user_id: candidateRow.beneficiary_user_id,
+              category: candidateRow.category,
+              situation_summary: candidateRow.situation_summary,
+            };
+            continue;
+          }
+          if (kind === 'fk_beneficiary') {
+            candidateRow = { ...candidateRow, beneficiary_user_id: null };
+            continue;
+          }
+          if (kind === 'invalid_category_enum') {
+            const currentSummary = String(candidateRow.situation_summary || '');
+            const prefixedSummary = currentSummary.startsWith('[')
+              ? currentSummary
+              : `[${payload.category}] ${currentSummary}`;
+            candidateRow = {
+              ...candidateRow,
+              category: 'food_relief',
+              situation_summary: prefixedSummary,
+            };
+            continue;
+          }
+          if (kind === 'rls_denied') {
+            if (!triedTokenWriter && reqToken) {
+              const tokenClient = createServerSupabaseForToken(reqToken);
+              if (tokenClient) {
+                activeWriter = tokenClient;
+                triedTokenWriter = true;
+                continue;
+              }
+            }
+            if (candidateRow.beneficiary_user_id !== null) {
+              candidateRow = { ...candidateRow, beneficiary_user_id: null };
+              continue;
+            }
+          }
+
+          console.error(
+            'Supabase assistance request persistence fallback to local store:',
+            error.code,
+            error.message
+          );
           break;
         }
-        lastInsertError = error;
-        const kind = classifySupabaseAssistanceError(error);
-        if (kind === 'duplicate_ticket') {
-          ticket = generateUniqueAssistanceTicket();
-          candidateRow = { ...candidateRow, reference_ticket: ticket };
-          continue;
-        }
-        if (kind === 'missing_column') {
-          candidateRow = {
-            ...coreRow,
-            reference_ticket: ticket,
-            beneficiary_user_id: candidateRow.beneficiary_user_id,
-            category: candidateRow.category,
-            situation_summary: candidateRow.situation_summary,
-          };
-          continue;
-        }
-        if (kind === 'fk_beneficiary') {
-          candidateRow = { ...candidateRow, beneficiary_user_id: null };
-          continue;
-        }
-        if (kind === 'invalid_category_enum') {
-          const currentSummary = String(candidateRow.situation_summary || '');
-          const prefixedSummary = currentSummary.startsWith('[')
-            ? currentSummary
-            : `[${payload.category}] ${currentSummary}`;
-          candidateRow = {
-            ...candidateRow,
-            category: 'food_relief',
-            situation_summary: prefixedSummary,
-          };
-          continue;
-        }
-        break;
-      }
-
-      if (lastInsertError) {
-        console.error(
-          'Supabase assistance request insert error:',
-          lastInsertError.code,
-          lastInsertError.message
-        );
-        res.status(500).json({ error: 'Unable to store assistance request securely.' });
-        return;
+      } catch (err) {
+        console.error('Supabase assistance request network fallback to local store:', err);
       }
     }
 
@@ -1435,6 +1456,7 @@ export async function createApiApp(options: { mountFrontend?: boolean } = {}) {
       status: created.status,
       maskedPayoutAccount: created.maskedPayoutAccount || null,
       createdAt: created.createdAt,
+      savedToSupabase,
     });
   });
 

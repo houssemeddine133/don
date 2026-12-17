@@ -61,7 +61,10 @@ export function isSupabaseConfigValid(config: SupabaseEnvConfig): boolean {
     return (
       (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
       Boolean(parsed.hostname) &&
-      !url.includes('MY_SUPABASE')
+      !url.includes('MY_SUPABASE') &&
+      !anonKey.includes('MY_SUPABASE') &&
+      !anonKey.includes('YOUR_') &&
+      anonKey.length >= 20
     );
   } catch {
     return false;
